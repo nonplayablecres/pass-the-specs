@@ -7,6 +7,35 @@ import { colourName, gpuLabel, sameColour, machineName, mainDisk, parseListing, 
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// Some CeX listings are retired and point to another box:
+//   "Acer Aspire KG271 27" 75Hz LED Monitor ** USE SMONACEKG271B**"
+// Swap those for the listing they point to (looked up by its box ID), and drop duplicates.
+const USE_RE = /\*\*\s*USE\s+([A-Z0-9][A-Z0-9-]{4,})\s*\*\*/i;
+async function followUseCodes(hits) {
+  const byId = new Map(hits.map((h) => [String(h.boxId).toUpperCase(), h]));
+  const out = [];
+  const seen = new Set();
+  for (const h of hits) {
+    const m = String(h.boxName).match(USE_RE);
+    let real = h;
+    if (m) {
+      const code = m[1].toUpperCase();
+      real = byId.get(code) || null;
+      if (!real) {
+        const res = await bridge.cexSearch(code).catch(() => null);
+        real = res && res.ok ? res.hits.find((x) => String(x.boxId).toUpperCase() === code) || null : null;
+        if (real) byId.set(code, real);
+      }
+      // Couldn't look it up: still use the box ID it points to, without the old box's prices
+      if (!real) real = { ...h, boxId: code, boxName: String(h.boxName).replace(USE_RE, '').replace(/[\s,]+$/, '').trim(), sell: null, cash: null, exchange: null };
+    }
+    if (USE_RE.test(real.boxName) || seen.has(real.boxId)) continue;
+    seen.add(real.boxId);
+    out.push(real);
+  }
+  return out;
+}
+
 export async function findListing(info, deviceType, opts = {}) {
   if (!info) return { status: 'error', error: 'No scan' };
   const name = machineName(info, deviceType);
@@ -26,7 +55,8 @@ export async function findListing(info, deviceType, opts = {}) {
 
   const exact = [];
   const near = [];
-  for (const hit of res.hits) {
+  const hits = await followUseCodes(res.hits);
+  for (const hit of hits) {
     const p = parseListing(hit.boxName);
     if (!p || p.unreadable) continue;
     const nameOk = norm(p.name) === norm(name) || (name !== 'Custom' && norm(p.name).includes(norm(name)));
@@ -70,7 +100,8 @@ export async function findByModel(model) {
   const words = query.split(/\s+/).map(norm).filter(Boolean);
   const codes = words.filter((w) => /\d/.test(w) && w.length >= 4);
   const must = codes.length ? codes : words;
-  const exact = res.hits
+  const hits = await followUseCodes(res.hits);
+  const exact = hits
     .filter((h) => must.every((w) => norm(h.boxName).includes(w)))
     .map((h) => {
       const g = String(h.boxName).match(/(?:[,/]|\s-)\s*([A-C])\s*$/i);

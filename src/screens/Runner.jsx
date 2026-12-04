@@ -18,6 +18,7 @@ import Monitor from '../tools/Monitor.jsx';
 import Media from '../tools/Media.jsx';
 import Mouse from '../tools/Mouse.jsx';
 import Drive from '../tools/Drive.jsx';
+import Profiles from '../tools/Profiles.jsx';
 
 function Tool({ check, isMac, info, report, model, setModel }) {
   switch (check.tool) {
@@ -36,8 +37,9 @@ function Tool({ check, isMac, info, report, model, setModel }) {
     case 'pad': return <Controller />;
     case 'photo': return <Photo id={check.id} />;
     case 'stress': return <Stress report={report} info={info} />;
-    case 'ports': return <Ports />;
+    case 'ports': return <Ports info={info} />;
     case 'card': return <Card report={report} />;
+    case 'profiles': return isMac ? <Profiles report={report} /> : null;
     case 'mobicode': return <Mobicode info={info} />;
     case 'fingerprint': return <Fingerprint report={report} isMac={isMac} />;
     default: return null;

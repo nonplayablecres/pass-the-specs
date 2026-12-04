@@ -1,5 +1,5 @@
 import { DEVICE_TYPES, checksFor } from '../data/checklists.js';
-import { SETTINGS, isIMac, parseListing } from '../lib/autoChecks.js';
+import { SETTINGS, isIMac, macColoursFor, parseListing } from '../lib/autoChecks.js';
 import Battery from '../components/Battery.jsx';
 import { Lockup } from '../components/Logo.jsx';
 
@@ -22,7 +22,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
   // MacBooks: CeX colour codes. Apple-silicon iMacs: colour names. Intel iMacs: no colour.
   const imac = isIMac(info);
   const silicon = info && /\bm[1-9]\b|apple/i.test(String(info.cpu || ''));
-  const colours = !info || info.platform !== 'mac' ? [] : imac ? (silicon ? SETTINGS.imacColours.map((n) => [n, n]) : []) : SETTINGS.macColours;
+  const colours = !info || info.platform !== 'mac' ? [] : imac ? (silicon ? SETTINGS.imacColours.map((n) => [n, n]) : []) : macColoursFor(info);
   const autoDone = autoRows.filter((r) => r.status === 'pass').length;
   const autoBad = autoRows.filter((r) => r.status === 'fail').length;
   const showAside = isComputer && info && autoRows.length > 0;
@@ -126,7 +126,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
               {colours.map(([code, name]) => (
                 <button key={code} type="button" className={'grade' + (colour === code ? ' on' : '')} aria-pressed={colour === code} onClick={() => setColour(colour === code ? '' : code)}>
                   <span style={{ fontSize: 13 }}>{name}</span>
-                  <span className="pixel" style={{ fontSize: 9 }}>{code}</span>
+                  {code !== name && <span className="pixel" style={{ fontSize: 9 }}>{code}</span>}
                 </button>
               ))}
             </div>

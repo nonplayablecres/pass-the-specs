@@ -1,0 +1,30 @@
+name: Scripts check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Blank (unformatted) 1 GB disk + a formatted one
+        shell: pwsh
+        run: |
+          "create vdisk file=`"$env:RUNNER_TEMP\blank.vhdx`" maximum=1024 type=expandable`nattach vdisk" | Set-Content dp1.txt
+          diskpart /s dp1.txt
+          "create vdisk file=`"$env:RUNNER_TEMP\card.vhdx`" maximum=1024 type=expandable`nattach vdisk`ncreate partition primary`nformat fs=exfat quick label=CARD`nassign letter=V" | Set-Content dp2.txt
+          diskpart /s dp2.txt
+      - name: drives.ps1
+        shell: powershell
+        run: |
+          $j = powershell -NoProfile -ExecutionPolicy Bypass -File public/checks/drives.ps1
+          $d = $j | ConvertFrom-Json
+          foreach ($x in $d) { Write-Output "::notice title=drive $($x.number)::$($x.model) | $($x.bus) | $($x.sizeBytes) | blank=$($x.blank) | vols=$(@($x.volumes).Count)" }
+          if (-not ($d | Where-Object { $_.blank })) { Write-Output "::error title=drives::blank disk not listed"; exit 1 }
+      - name: ports.ps1
+        shell: powershell
+        run: |
+          $j = powershell -NoProfile -ExecutionPolicy Bypass -File public/checks/ports.ps1
+          Write-Output "::notice title=ports::$j"
+          $null = $j | ConvertFrom-Json

@@ -30,6 +30,7 @@ export default function App() {
   const autoDevice = (d) => { if (!pickedByHand.current && screenRef.current === 'start') setDeviceState(d); };
   const [listing, setListing] = useState('');
   const [boxId, setBoxId] = useState('');
+  const [testOrder, setTestOrder] = useState('');
   const [colour, setColour] = useState('');
   const [jumpTo, setJumpTo] = useState(null);
   // Non-computers: the model name (typed, or found by the test) for the CeX lookup
@@ -82,7 +83,7 @@ export default function App() {
   const rows = checks.filter((c) => !c.final).map((c) => {
     const a = auto[c.id];
     const m = manual[c.id] || {};
-    return { id: c.id, title: c.title, auto: isAuto(c.id), status: isAuto(c.id) ? a.status : m.status || null, detail: (a && a.detail) || m.detail || null, note: m.note || '' };
+    return { id: c.id, title: c.title, auto: isAuto(c.id), status: isAuto(c.id) ? a.status : m.status || null, detail: isAuto(c.id) ? a.detail || null : m.detail || (a && a.detail && !(a.hintOnly && m.status) ? a.detail : null), note: m.note || '' };
   });
   const hasReset = checks.some((c) => c.final);
 
@@ -124,7 +125,7 @@ export default function App() {
 
   const start = () => { setManual({}); setStartedAt(Date.now()); setFinishedAt(null); setScreen('run'); };
   const finish = () => { setFinishedAt((f) => f || Date.now()); setScreen('result'); };
-  const newTest = () => { resetDriveTest(); pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
+  const newTest = () => { resetDriveTest(); pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
 
   // The logo goes back to the start. Mid-test that would lose the answers, so ask first;
   // after the result the report is already saved.
@@ -182,6 +183,12 @@ export default function App() {
       )}
       {screen === 'result' && (
         <Result
+          info={isComputer ? scan.info : null}
+          colour={colour}
+          deviceType={dev ? dev.name : ''}
+          startedAt={startedAt}
+          finishedAt={finishedAt}
+          serial={scan.info && isComputer ? scan.info.serial : null}
           items={manualItems}
           results={manual}
           battery={isComputer && scan.info ? scan.info.battery : null}
@@ -191,6 +198,8 @@ export default function App() {
           specDiff={specDiff}
           title={title}
           boxId={boxId}
+          testOrder={testOrder}
+          setTestOrder={setTestOrder}
           lookup={isComputer || model.trim() ? lookup : null}
           setBoxId={setBoxId}
           elapsed={(finishedAt || Date.now()) - (startedAt || Date.now())}
@@ -200,7 +209,7 @@ export default function App() {
           onNew={newTest}
           onReset={hasReset ? () => setScreen('reset') : null}
           resetAt={resetAt}
-          reportName={`${(scan.info && isComputer && scan.info.serial) || (dev ? dev.name : 'device')}_${new Date(startedAt || Date.now()).toISOString().slice(0, 16).replace(/[T:]/g, '-')}`}
+          reportName={`${testOrder ? testOrder + '_' : ''}${(scan.info && isComputer && scan.info.serial) || (dev ? dev.name : 'device')}_${new Date(startedAt || Date.now()).toISOString().slice(0, 16).replace(/[T:]/g, '-')}`}
           onReportText={setReportText}
           copy={bridge.copy}
         />

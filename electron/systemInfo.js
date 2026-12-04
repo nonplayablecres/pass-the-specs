@@ -48,7 +48,7 @@ async function getPorts(checksDir) {
 // Built-in Mac screens, by resolution -> size in inches
 const MAC_SCREENS = {
   '2304x1440': 12, '2560x1600': 13.3, '2560x1664': 13.6, '2880x1864': 15.3, '2880x1800': 15.4,
-  '3024x1964': 14.2, '3456x2234': 16.2, '3072x1920': 16,
+  '3024x1964': 14.2, '3456x2234': 16.2, '3072x1920': 16, '2408x1506': 13,
   // iMacs
   '4480x2520': 24, '5120x2880': 27, '4096x2304': 21.5, '2560x1440': 27, '1920x1080': 21.5, '1680x1050': 20, '1920x1200': 24
 };
@@ -73,6 +73,10 @@ async function macInfo() {
   const batt = power.find((p) => p.sppower_battery_health_info) || null;
   const health = batt ? batt.sppower_battery_health_info : {};
   const fv = await run('fdesetup', ['status']);
+  // Apple ID / iCloud still signed in on this user account (only the sign-in, nothing from the account is read)
+  const mm = await run('defaults', ['read', 'MobileMeAccounts', 'Accounts'], 10000);
+  const appleId = (mm.match(/AccountID\s*=\s*"?([^";\n]+)/) || [])[1] || '';
+  const mask = (id) => id.replace(/^(.)[^@]*(@.*)?$/, (_m, a, b) => a + '***' + (b || ''));
   const mdm = await run('profiles', ['status', '-type', 'enrollment']);
   const ver = await run('sw_vers', ['-productVersion']);
   const users = (await run('dscl', ['.', '-list', '/Users', 'UniqueID']))
@@ -148,6 +152,7 @@ async function macInfo() {
       dep: /Enrolled via DEP: Yes/i.test(mdm)
     },
     findMy: { known: !!lock, on: /enabled/i.test(lock) && !/disabled/i.test(lock) },
+    icloud: { known: true, signedIn: !!appleId, account: appleId ? mask(appleId.trim()) : '' },
     battery: batt ? { present: true, healthPct: Number.isFinite(maxCap) ? maxCap : null, cycles: health.sppower_battery_cycle_count || null, condition: health.sppower_battery_health || null } : { present: false },
     wifi: { present: (sp.SPAirPortDataType || []).length > 0, up: wifiUp },
     bluetooth: { present: (sp.SPBluetoothDataType || []).length > 0 },
@@ -161,7 +166,9 @@ async function macInfo() {
 
 // Live port check on a Mac: USB devices, SD card, wired network
 async function macPorts() {
-  const sp = await macProfile(['SPUSBDataType', 'SPUSBHostDataType', 'SPCardReaderDataType']);
+  const sp = await macProfile(['SPUSBDataType', 'SPUSBHostDataType', 'SPCardReaderDataType', 'SPAudioDataType']);
+  // Headphone jack: macOS lists "External Headphones" while something is plugged in
+  const audio = flatten(sp.SPAudioDataType).map((a) => a._name || '').filter((n) => /headphone|headset|line out/i.test(n));
   const usbItems = flatten([...(sp.SPUSBDataType || []), ...(sp.SPUSBHostDataType || [])]);
   const usb = usbItems
     .map((it) => {
@@ -176,8 +183,53 @@ async function macPorts() {
   return {
     usb,
     card: { present: !!card, name: card ? card._name || 'SD card' : '' },
-    ethernet: { present: eth, up: false }
+    ethernet: { present: eth, up: false },
+    audio
   };
+}
+
+// The full remote-management check from the CeX email (Macs):
+//   1. profiles status -type enrollment
+//   2. sudo profiles list
+//   3. sudo profiles show -type enrollment
+// 2 and 3 need admin rights: macOS shows its own password box once.
+function parseProfiles(status, list, show) {
+  const enrolledDep = /Enrolled via DEP:\s*Yes/i.test(status);
+  const mdm = /MDM enrollment:\s*Yes/i.test(status);
+  const none = /no configuration profiles/i.test(list);
+  const names = [...list.matchAll(/(?:ProfileDisplayName|attribute: name):\s*(.+)/gi)].map((m) => m[1].trim());
+  const ids = [...list.matchAll(/profileIdentifier:\s*(\S+)/gi)].map((m) => m[1].trim());
+  const profiles = names.length ? names : ids;
+  const showErr = /error|not dep enabled|not available/i.test(show) && !/ConfigurationURL|OrganizationName/i.test(show);
+  const org = (show.match(/OrganizationName\s*=\s*"?([^";\n]+)/i) || [])[1] || null;
+  const depConfig = /ConfigurationURL|OrganizationName|IsMDMUnremovable/i.test(show);
+  const rateLimited = /too many|rate limit|request .* limit/i.test(show);
+  const offline = /could not connect|network|internet|offline/i.test(show) && !depConfig;
+  return {
+    enrolledDep, mdm,
+    profiles: none ? [] : profiles.length ? profiles : (list.trim() && !none ? ['Unnamed profile'] : []),
+    depConfig, org,
+    showChecked: depConfig || (showErr && !rateLimited && !offline),
+    showNote: rateLimited ? 'Apple says too many requests: try again in a few minutes' : offline ? 'Needs an internet connection' : null,
+    raw: { status: status.trim(), list: list.trim(), show: show.trim() }
+  };
+}
+
+async function macProfiles() {
+  if (process.platform !== 'darwin') return { ok: false, error: 'Mac only' };
+  const status = await run('/usr/bin/profiles', ['status', '-type', 'enrollment'], 20000);
+  const script = '/usr/bin/profiles list 2>&1; echo "===PTS==="; /usr/bin/profiles show -type enrollment 2>&1; exit 0';
+  const out = await new Promise((resolve) => {
+    execFile('osascript', ['-e', `do shell script ${JSON.stringify(script)} with administrator privileges`], { timeout: 120000 }, (err, stdout, stderr) => {
+      if (err && /-128|cancel/i.test(String(stderr || err.message))) resolve({ cancelled: true });
+      else if (err && !stdout) resolve({ error: String(stderr || err.message).trim() });
+      else resolve({ text: String(stdout) });
+    });
+  });
+  if (out.cancelled) return { ok: false, cancelled: true, error: 'Password box was cancelled' };
+  if (out.error) return { ok: false, error: out.error };
+  const [list = '', show = ''] = out.text.split('===PTS===');
+  return { ok: true, ...parseProfiles(status, list, show) };
 }
 
 async function getSystemInfo(checksDir) {
@@ -190,4 +242,4 @@ async function getSystemInfo(checksDir) {
   }
 }
 
-module.exports = { getSystemInfo, getPorts, run, runScript };
+module.exports = { getSystemInfo, getPorts, run, runScript, macProfiles, parseProfiles };

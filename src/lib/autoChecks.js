@@ -6,7 +6,9 @@
 export const SETTINGS = {
   // Mac colours as CeX writes them in listings (picked on the start screen).
   // Only SB is confirmed so far; correct the others if CeX uses different codes.
-  macColours: [['SB', 'Space Black'], ['SG', 'Space Grey'], ['SL', 'Silver'], ['MN', 'Midnight'], ['ST', 'Starlight'], ['SKB', 'Sky Blue']],
+  macColours: [['SB', 'Space Black'], ['SG', 'Space Grey'], ['SL', 'Silver'], ['MN', 'Midnight'], ['ST', 'Starlight'], ['SKB', 'Sky Blue'],
+    // No CeX code known for these yet, so the name is written out (as CeX does for MacBook Neo: …/13"/Blush/A)
+    ['Gold', 'Gold'], ['Rose Gold', 'Rose Gold'], ['Blush', 'Blush'], ['Citrus', 'Citrus'], ['Indigo', 'Indigo']],
   // Apple-silicon iMacs: CeX writes the colour out in full (…/24" 4.5K/Silver/B)
   imacColours: ['Silver', 'Blue', 'Green', 'Pink', 'Yellow', 'Orange', 'Purple'],
   // Mobicode check page. Use {serial} where the serial number goes, e.g.
@@ -20,7 +22,7 @@ export const SETTINGS = {
   storageTolerance: 0.08 // 8% either way when comparing drive size to the listing
 };
 
-const CPU_RE = /\b(i[3579]-?\s?\d{4,5}[a-z0-9]*|ryzen\s*\d\s*(?:pro\s*)?\d{4}[a-z0-9]*|apple\s*m[1-9](?:\s*(?:pro|max|ultra))?|m[1-9](?:\s*(?:pro|max|ultra))?|celeron\s*\w+|pentium\s*\w+|core\s*ultra\s*\d\s*\d{3}[a-z]*)\b/i;
+const CPU_RE = /\b(a1[5-9]\s*(?:pro|bionic)?|apple\s*a1[5-9](?:\s*pro)?|i[3579]-?\s?\d{4,5}[a-z0-9]*|ryzen\s*\d\s*(?:pro\s*)?\d{4}[a-z0-9]*|apple\s*m[1-9](?:\s*(?:pro|max|ultra))?|m[1-9](?:\s*(?:pro|max|ultra))?|celeron\s*\w+|pentium\s*\w+|core\s*ultra\s*\d\s*\d{3}[a-z]*)\b/i;
 
 // Reads a CeX-style listing title, e.g.
 // "Dell Latitude 5420/i5-1145G7/16GB Ram/256GB SSD/14"/W10/B"
@@ -78,8 +80,29 @@ export function sameColour(a, b) {
   return String(colourName(a) || '').toLowerCase() === String(colourName(b) || '').toLowerCase();
 }
 
+// The colours each MacBook actually came in, by model identifier
+const MAC_COLOURS = [
+  [/^Mac17,5$/, ['Silver', 'Blush', 'Citrus', 'Indigo']], // MacBook Neo
+  [/^Mac(16,1[23]|17,[34])$/, ['Silver', 'Starlight', 'Midnight', 'Sky Blue']], // Air M4 / M5
+  [/^Mac(14,(2|15)|15,1[23])$/, ['Silver', 'Space Grey', 'Starlight', 'Midnight']], // Air M2 / M3
+  [/^MacBookAir(8,[12]|9,1|10,1)$/, ['Silver', 'Space Grey', 'Gold']], // Air 2018-2020 (Intel + M1)
+  [/^MacBookAir\d+,\d+$/, ['Silver']], // older Airs
+  [/^MacBook(8|9|10),1$/, ['Silver', 'Space Grey', 'Gold', 'Rose Gold']], // 12" MacBook
+  [/^Mac(15,([6-9]|1[01])|16,[15-8]|17,[0-2])$/, ['Silver', 'Space Black']], // Pro M3 Pro/Max, M4, M5
+  [/^(MacBookPro(1[3-8]),\d+|Mac14,(5|6|7|9|10)|Mac15,3)$/, ['Silver', 'Space Grey']], // Pro 2016 to M3
+  [/^MacBookPro\d+,\d+$/, ['Silver']] // older Pros
+];
+export function macColoursFor(info) {
+  const id = String((info && info.identifier) || (String((info && info.model) || '').match(/(Mac\w*\d+,\d+)$/) || [])[1] || '');
+  const hit = MAC_COLOURS.find(([re]) => re.test(id));
+  const names = hit ? hit[1] : SETTINGS.macColours.map(([, n]) => n);
+  return names.map((n) => SETTINGS.macColours.find(([, name]) => name === n)).filter(Boolean);
+}
+
 export const isIMac = (info) => !!info && info.platform === 'mac' && /imac/i.test(info.machineName || info.model || '');
 const isAppleSilicon = (info) => /\bm[1-9]\b|apple/i.test(String(info.cpu || ''));
+// A-series chips (MacBook Neo): CeX lists them without core counts (MacBook Neo 17,5/A18 Pro/…)
+const isASeries = (info) => /\ba1[5-9]\b/i.test(String(info.cpu || ''));
 
 export function shortCpu(name) {
   const m = String(name || '').match(CPU_RE);
@@ -195,7 +218,7 @@ export function cexTitle(info, deviceType, opts = {}) {
   if (info.platform === 'mac') {
     const d = mainDisk(info);
     const silicon = isAppleSilicon(info);
-    const cores = silicon && info.cpuCores && info.gpuCores ? ` (${info.cpuCores}-CPU ${info.gpuCores}-GPU)` : '';
+    const cores = silicon && !isASeries(info) && info.cpuCores && info.gpuCores ? ` (${info.cpuCores}-CPU ${info.gpuCores}-GPU)` : '';
     const hdd = d && /hdd/i.test(d.type || '');
     const imac = isIMac(info);
     let screen = null;
@@ -332,12 +355,18 @@ export function evaluate(deviceType, info, expected) {
     if (mg.mdm && mg.mdm.length) found.push('MDM: ' + mg.mdm.join(', '));
     if (mg.dep) found.push('Apple Business (DEP)');
     if (mg.mdm === true) found.push('MDM profile');
-    r.m10 = found.length ? { status: 'fail', detail: 'Managed: ' + found.join(' · ') } : { status: 'pass', detail: 'Not enrolled in any management' };
+    if (found.length) r.m10 = { status: 'fail', detail: 'Managed: ' + found.join(' · ') };
+    // Macs: the quick check is clear, but the full profile check (needs the password) still has to be done
+    else r.m10 = isMac ? { status: null, hintOnly: true, detail: 'Quick check clear (not enrolled). Now run the full profile check.' } : { status: 'pass', detail: 'Not enrolled in any management' };
   }
 
   // Find My (Mac)
   if (isMac && info.findMy && info.findMy.known) {
-    r.v6 = info.findMy.on ? { status: 'fail', detail: 'Activation Lock / Find My is ON' } : { status: 'pass', detail: 'Activation Lock is off' };
+    const ic = info.icloud || {};
+    const bad = [];
+    if (info.findMy.on) bad.push('Activation Lock / Find My is ON');
+    if (ic.signedIn) bad.push(`Still signed in to iCloud${ic.account ? ' (' + ic.account + ')' : ''}: sign out in System Settings → Apple Account`);
+    r.v6 = bad.length ? { status: 'fail', detail: bad.join(' · ') } : { status: 'pass', detail: 'Activation Lock is off' + (ic.known ? ' · signed out of iCloud' : '') };
   }
 
   if (!isMac) {

@@ -5,6 +5,8 @@ import { bridge } from '../lib/bridge.js';
 import Battery from '../components/Battery.jsx';
 import Checklist from '../components/Checklist.jsx';
 import { WordStamp } from '../components/Logo.jsx';
+import { colourName } from '../lib/autoChecks.js';
+import { reportHtml, sessionId } from '../lib/report.js';
 
 function Barcode({ value }) {
   const ref = useRef(null);
@@ -15,6 +17,13 @@ function Barcode({ value }) {
     } catch { /* invalid characters: leave blank */ }
   }, [value]);
   return value ? <svg ref={ref} role="img" aria-label={`Barcode ${value}`} /> : null;
+}
+
+// "…/14"/SB/A" -> "…/14"/Space Black": full colour names, grade shown separately
+function prettyName(name) {
+  const parts = String(name || '').split('/');
+  if (parts.length > 1 && /^[A-C]$/i.test(parts[parts.length - 1].trim())) parts.pop();
+  return parts.map((p) => { const n = colourName(p.trim()); return n && n !== p.trim() ? n : p; }).join('/').replace(/(?:,\s*|\s-\s*)[A-C]\s*$/i, '');
 }
 
 const money = (v) => (v == null ? '-' : '£' + Number(v).toFixed(Number(v) % 1 ? 2 : 0));
@@ -28,13 +37,15 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
       <div className="tool listing">
         <b style={{ color: 'var(--green-text)' }}>ON CEX ✓{lookup.mock ? ' (EXAMPLE)' : ''}</b>
         <span className="muted" style={{ fontSize: 13 }}>Pick the grade from the till:</span>
-        <div className="grades">
+        <div className="grade-list" role="group" aria-label="Grades">
           {lookup.exact.map((h) => (
-            <button key={h.boxId} type="button" className={'grade' + (h.boxId === boxId ? ' on' : '')} onClick={() => setBoxId(h.boxId)} aria-pressed={h.boxId === boxId}>
-              <span className="pixel" style={{ fontSize: 14 }}>{h.grade}</span>
-              {h.colour && new Set(lookup.exact.map((x) => x.colour)).size > 1 && <span style={{ fontSize: 11 }}>{h.colour}</span>}
-              {h.label && new Set(lookup.exact.map((x) => x.label.replace(/(?:[,/]|\s-)\s*[A-C]\s*$/i, ''))).size > 1 && <span style={{ fontSize: 11, textAlign: 'center' }}>{h.label.replace(/(?:[,/]|\s-)\s*[A-C]\s*$/i, '')}</span>}
-              <span>{money(h.sell)}</span>
+            <button key={h.boxId} type="button" className={'grade-row' + (h.boxId === boxId ? ' on' : '')} onClick={() => setBoxId(h.boxId)} aria-pressed={h.boxId === boxId}>
+              <span className="pixel grade-letter">{h.grade}</span>
+              <span className="grade-name">{prettyName(h.boxName)}</span>
+              <span className="grade-price">
+                <b>{money(h.sell)}</b>
+                <small>Cash {money(h.cash)} · Exch {money(h.exchange)}</small>
+              </span>
             </button>
           ))}
         </div>
@@ -57,10 +68,11 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
 }
 
 // rows: every check with { id, title, status, detail, note, auto }
-export default function Result({ items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
+export default function Result({ info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
   const [copied, setCopied] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [saved, setSaved] = useState(null);
+  const lastFile = useRef(null);
   const [battReport, setBattReport] = useState(null);
 
   // Save Windows' full battery report next to the test report (once per test)
@@ -80,8 +92,11 @@ export default function Result({ items, results, onRetest, battery, rows, device
 
   const text = [
     `Pass the Specs v${version}: ${verdict} ${passes.length}/${passes.length + fails.length}${nas.length ? ` (${nas.length} N/A)` : ''}`,
+    testOrder ? `Test order: ${testOrder}` : null,
     title ? `Tested as: ${title}` : deviceName ? `Device: ${deviceName}` : null,
-    chosen ? `CeX listing: ${chosen.boxName} (${chosen.boxId})` : null,
+    serial ? `Serial: ${serial}` : null,
+    chosen ? `CeX listing: ${chosen.boxName}` : null,
+    boxId ? `Box ID: ${boxId}` : null,
     priceRequest ? `PRICE REQUEST: no CeX listing for ${title || 'this spec'}` : null,
     priceRequest && lookup.near.length ? `Closest listings: ${lookup.near.map((n) => n.diffs.join(' + ')).join(', ')}` : null,
     specDiff ? `DIFFERENT LISTING (not a fault): ${specDiff.differences.join(', ')}${listingName ? ` - listing was ${listingName}` : ''}` : null,
@@ -90,7 +105,7 @@ export default function Result({ items, results, onRetest, battery, rows, device
     ...notes.filter((r) => r.status !== 'fail').map((r) => `Note (${r.title}): ${r.note}`),
     ...rows.filter((r) => r.id === 'm24' && r.detail).map((r) => `Battery: ${r.detail}`),
     ...rows.filter((r) => r.id === 'm11' && r.detail && r.status === 'pass').map((r) => `Stress test: ${r.detail}`),
-    `Tested in ${formatTime(elapsed)}`,
+    `Tested in ${formatTime(elapsed)} · ${new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
     resetAt ? `Factory reset started ${new Date(resetAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : null
   ].filter(Boolean).join('\n');
 
@@ -98,9 +113,31 @@ export default function Result({ items, results, onRetest, battery, rows, device
   useEffect(() => {
     if (onReportText) onReportText(text);
     if (!bridge.inShell) return undefined;
-    const t = setTimeout(async () => { const res = await bridge.saveReport(reportName, text); setSaved(res); }, 800);
+    // One file per test: if the name changes (test order typed in), the old file is replaced
+    const t = setTimeout(async () => {
+      const res = await bridge.saveReport(reportName, text, lastFile.current);
+      if (res && res.ok) lastFile.current = res.file;
+      setSaved(res);
+    }, 800);
     return () => clearTimeout(t);
   }, [text, reportName, onReportText]);
+
+  // Full PDF report (same layout as the store's device reports), saved next to the text one
+  const [pdf, setPdf] = useState(null); // null | 'saving' | { ok, file, error }
+  const makePdf = async () => {
+    setPdf('saving');
+    const html = reportHtml({
+      info: info || { serial }, rows, title, deviceName, deviceType, testOrder, boxId, colour,
+      listing: chosen ? chosen.boxName : '', grade: chosen ? chosen.grade : '', sell: chosen ? chosen.sell : null,
+      notes: notes.map((r) => `${r.title}: ${r.note}`).join(' · '), version, finishedAt, elapsedText: formatTime(elapsed),
+      session: sessionId(serial, startedAt), fileName: reportName
+    });
+    const res = await bridge.savePdf(reportName, html);
+    setPdf(res);
+    return res;
+  };
+  useEffect(() => { setPdf(null); }, [text]); // anything changed: the PDF needs saving again
+  const next = async () => { if (bridge.inShell && bridge.hasPdf && !(pdf && pdf.ok)) await makePdf(); onNew(); };
 
   const doCopy = async () => { await copy(text); setCopied(true); setTimeout(() => setCopied(false), 1500); };
 
@@ -127,6 +164,7 @@ export default function Result({ items, results, onRetest, battery, rows, device
       <main className="result">
         <section className="result-main">
           <Battery battery={battery} size="big" reportFile={battReport} />
+          <ListingPanel lookup={lookup} title={title} boxId={boxId} setBoxId={setBoxId} chosen={chosen} />
           {specDiff && (
             <div className="warn" role="status">
               <b>DIFFERENT LISTING · NOT A FAULT</b>
@@ -177,16 +215,24 @@ export default function Result({ items, results, onRetest, battery, rows, device
         </section>
 
         <aside className="result-side">
-          <ListingPanel lookup={lookup} title={title} boxId={boxId} setBoxId={setBoxId} chosen={chosen} />
           <div className="label">
             <Barcode value={boxId} />
             {!boxId && <span style={{ fontSize: 13, color: '#52525b' }}>{lookup && lookup.status === 'exact' ? 'Pick the grade to make the barcode' : 'No barcode yet'}</span>}
             {chosen ? <span className="name">{chosen.boxName}</span> : (listingName || title) && <span className="name">{listingName || title}</span>}
             <input aria-label="Box ID" placeholder="Or type a box ID" value={boxId} onChange={(e) => setBoxId(e.target.value.toUpperCase())} />
           </div>
+          {setTestOrder && (
+            <label className="field" style={{ fontSize: 12 }}>Test order number
+              <input value={testOrder} onChange={(e) => setTestOrder(e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. ET1011444" />
+            </label>
+          )}
           <button type="button" className="btn primary" style={{ minHeight: 64, fontSize: 16 }} onClick={doCopy}>{copied ? 'COPIED ✓' : 'COPY NOTES'}</button>
           <button type="button" className="btn" onClick={() => window.print()} disabled={!boxId}>PRINT LABEL</button>
-          {saved && saved.ok && <span className="muted" style={{ fontSize: 12, padding: '6px 2px', wordBreak: 'break-all' }}>✓ Report saved to the USB stick: {saved.file}</span>}
+          {bridge.hasPdf && (pdf && pdf.ok && bridge.inShell
+            ? <button type="button" className="btn" onClick={() => bridge.openReport(pdf.file)}>OPEN PDF REPORT ↗</button>
+            : <button type="button" className="btn" onClick={makePdf} disabled={pdf === 'saving'}>{pdf === 'saving' ? 'SAVING PDF…' : 'SAVE PDF REPORT'}</button>)}
+          {pdf && pdf !== 'saving' && <span className="muted" style={{ fontSize: 12, padding: '0 2px', wordBreak: 'break-all' }}>{pdf.ok ? '✓ PDF saved: ' + pdf.file : '✕ ' + pdf.error}</span>}
+          {saved && saved.ok && <span className="muted" style={{ fontSize: 12, padding: '6px 2px', wordBreak: 'break-all' }}>✓ Report saved automatically: {saved.file}</span>}
           {onReset && (
             <button type="button" className="btn light" style={{ minHeight: 64, fontSize: 16 }} onClick={onReset} disabled={open.length > 0}>
               {resetAt ? 'RESET STARTED ✓' : 'READY FOR SALE: FACTORY RESET ▶'}
@@ -194,7 +240,7 @@ export default function Result({ items, results, onRetest, battery, rows, device
           )}
           <button type="button" className="btn" onClick={onBack}>← BACK TO CHECKS</button>
           {items && <button type="button" className="btn" onClick={() => setListOpen(true)}>☰ ALL CHECKS</button>}
-          <button type="button" className="btn" onClick={onNew}>NEXT TEST ▶</button>
+          <button type="button" className="btn" onClick={next}>NEXT TEST ▶</button>
         </aside>
       </main>
       {listOpen && <Checklist items={items} results={results} onPick={(id) => { setListOpen(false); onRetest(id); }} onClose={() => setListOpen(false)} />}

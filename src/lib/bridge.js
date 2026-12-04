@@ -113,7 +113,7 @@ export const bridge = {
     const usb = [{ id: 'USB\\VID_1', name: 'Integrated Webcam', port: 'Port_#0005.Hub_#0001' }];
     if (mockPoll > 2) usb.push({ id: 'USB\\VID_2', name: 'USB Mass Storage', port: 'Port_#0001.Hub_#0001' });
     if (mockPoll > 4) usb.push({ id: 'USB\\VID_3', name: 'USB Mouse', port: 'Port_#0002.Hub_#0001' });
-    return { ok: true, displays: mockPoll > 3 ? 2 : 1, ports: { usb, card: { present: mockPoll > 3, name: 'SD Card 32GB' }, ethernet: { present: true, up: false } } };
+    return { ok: true, displays: mockPoll > 3 ? 2 : 1, ports: { usb, card: { present: mockPoll > 3, name: 'SD Card 32GB' }, ethernet: { present: true, up: mockPoll > 5 }, audio: mockPoll > 6 ? ['Headphones (Realtek Audio)'] : [] } };
   },
   async cexSearch(query) {
     if (hasShell) return window.pts.cexSearch(query);
@@ -142,10 +142,25 @@ export const bridge = {
     if (hasShell && window.pts.batteryReport) return window.pts.batteryReport(name);
     return { ok: false };
   },
-  async saveReport(name, text) {
-    if (hasShell) return window.pts.saveReport(name, text);
+  async saveReport(name, text, replaces) {
+    if (hasShell) return window.pts.saveReport(name, text, replaces);
     return { ok: false, error: 'Saving only works in the app' };
   },
+  // Mac: full remote-management check (asks for the Mac password once)
+  get hasMacProfiles() { return !hasShell || !!window.pts.macProfiles; },
+  async macProfiles() {
+    if (hasShell) return window.pts.macProfiles ? window.pts.macProfiles() : { ok: false, error: 'old-app' };
+    await wait(1200);
+    return { ok: true, enrolledDep: false, mdm: false, profiles: [], depConfig: false, org: null, showChecked: true, showNote: null };
+  },
+  // Full PDF report. Old app copies can't make PDFs: the preview opens it in a new tab instead.
+  get hasPdf() { return !hasShell || !!window.pts.savePdf; },
+  async savePdf(name, html) {
+    if (hasShell) return window.pts.savePdf ? window.pts.savePdf(name, html) : { ok: false, error: 'Needs the newest app' };
+    const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); }
+    return { ok: true, file: name + '.pdf (preview opened)' };
+  },
+  openReport(file) { return hasShell && window.pts.openReport ? window.pts.openReport(file) : Promise.resolve({ ok: false }); },
   async factoryReset() {
     if (hasShell) return window.pts.factoryReset();
     window.alert('In the real app this opens the Windows "Reset this PC" screen.');
