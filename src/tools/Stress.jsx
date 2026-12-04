@@ -57,7 +57,10 @@ function startGpu(canvas) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const ut = gl.getUniformLocation(p, 't');
   gl.uniform2f(gl.getUniformLocation(p, 'r'), canvas.width, canvas.height);
-  return (t) => { gl.uniform1f(ut, t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+  const draw = (t) => { gl.uniform1f(ut, t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+  // Hand the graphics card back straight away when the test ends or the app closes
+  draw.release = () => { try { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch { /* already gone */ } };
+  return draw;
 }
 
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -74,9 +77,20 @@ export default function Stress({ report, info }) {
   const canvasRef = useRef(null);
   const stopRef = useRef(() => {});
 
-  useEffect(() => () => stopRef.current(), []);
+  // Stop everything if the check is left or the app is closed mid-test
+  useEffect(() => {
+    const onHide = () => stopRef.current();
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('beforeunload', onHide);
+    return () => { window.removeEventListener('pagehide', onHide); window.removeEventListener('beforeunload', onHide); stopRef.current(); };
+  }, []);
 
-  const run = () => {
+  // Each run gets a fresh canvas (the last one's graphics context was handed back)
+  const [runId, setRunId] = useState(0);
+  const run = () => setRunId((n) => n + 1);
+  useEffect(() => { if (runId) begin(); }, [runId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const begin = () => {
     setPhase('running'); setCpu([]); setHitches(0); setOutcome(null);
     const blob = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
     const workers = [];
@@ -130,11 +144,20 @@ export default function Stress({ report, info }) {
         setCpu(perSecond.slice(0, s));
         setHitches(gaps);
       }
+      if (stopped) return;
       if (now - t0 < secs * 1000) raf = requestAnimationFrame(loop);
       else finish();
     };
 
-    const stop = () => { cancelAnimationFrame(raf); workers.forEach((w) => w.terminate()); URL.revokeObjectURL(blob); };
+    let stopped = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      cancelAnimationFrame(raf);
+      workers.forEach((w) => { w.onmessage = null; w.onerror = null; w.terminate(); });
+      URL.revokeObjectURL(blob);
+      if (draw && draw.release) draw.release();
+    };
     stopRef.current = stop;
 
     const finish = () => {
@@ -175,7 +198,7 @@ export default function Stress({ report, info }) {
         <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(elapsed).padStart(2, '0')}/${secs}`}</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
-        <canvas ref={canvasRef} width="480" height="270" style={{ width: 320, height: 180, background: '#000', border: '1px solid var(--line)' }} aria-label="Graphics load" />
+        <canvas key={runId} ref={canvasRef} width="480" height="270" style={{ width: 320, height: 180, background: '#000', border: '1px solid var(--line)' }} aria-label="Graphics load" />
         <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="stress-bars" role="img" aria-label="Processor speed over time">
             {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: cpu[i] ? `${Math.max(4, (cpu[i] / max) * 100)}%` : 2 }} />)}

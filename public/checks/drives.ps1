@@ -25,11 +25,21 @@ function Read-Smart($bytes) {
   return $out
 }
 
+# Every drive Windows can see. Get-PhysicalDisk misses some USB caddies and card readers,
+# so the list starts from Win32_DiskDrive and Get-Disk and fills in from Get-PhysicalDisk where it can.
+$physical = @(Get-PhysicalDisk)
+$disks = @(Get-Disk)
+$numbers = @(@($wmiDisks | ForEach-Object { [int]$_.Index }) + @($disks | ForEach-Object { [int]$_.Number }) + @($physical | Where-Object { "$($_.DeviceId)" -match '^\d+$' } | ForEach-Object { [int]$_.DeviceId }) | Sort-Object -Unique)
+
 $out = @()
-foreach ($pd in Get-PhysicalDisk) {
-  $n = [int]$pd.DeviceId
-  $rc = $pd | Get-StorageReliabilityCounter
+foreach ($n in $numbers) {
+  $pd = $physical | Where-Object { "$($_.DeviceId)" -eq "$n" } | Select-Object -First 1
+  $gd = $disks | Where-Object { $_.Number -eq $n } | Select-Object -First 1
   $w = $wmiDisks | Where-Object { $_.Index -eq $n } | Select-Object -First 1
+  $size = [int64]$(if ($pd -and $pd.Size) { $pd.Size } elseif ($gd -and $gd.Size) { $gd.Size } elseif ($w) { $w.Size } else { 0 })
+  if ($size -le 0) { continue } # a card reader with no card in it
+  $rc = $null
+  if ($pd) { $rc = $pd | Get-StorageReliabilityCounter }
   $smart = @{}
   $predict = $null
   if ($w -and $w.PNPDeviceID) {
@@ -40,21 +50,24 @@ foreach ($pd in Get-PhysicalDisk) {
     if ($s) { $predict = [bool]$s.PredictFailure }
   }
   $vols = @()
-  foreach ($p in @(Get-Partition -DiskNumber $n | Where-Object { $_.DriveLetter })) {
+  foreach ($p in @(Get-Partition -DiskNumber $n -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter })) {
     $v = Get-Volume -DriveLetter $p.DriveLetter
     if ($v) { $vols += @{ letter = [string]$p.DriveLetter; label = [string]$v.FileSystemLabel; fs = [string]$v.FileSystem; size = [int64]$v.Size; free = [int64]$v.SizeRemaining } }
   }
+  $model = if ($pd) { [string]$pd.FriendlyName } elseif ($gd) { [string]$gd.FriendlyName } else { [string]$w.Model }
+  $bus = if ($pd) { [string]$pd.BusType } elseif ($gd) { [string]$gd.BusType } else { [string]$w.InterfaceType }
   $out += [pscustomobject]@{
     number = $n
-    model = ([string]$pd.FriendlyName).Trim()
-    serial = ([string]$pd.SerialNumber).Trim()
-    firmware = [string]$pd.FirmwareVersion
-    media = [string]$pd.MediaType
-    bus = [string]$pd.BusType
-    spindle = $pd.SpindleSpeed
-    sizeBytes = [int64]$pd.Size
-    sector = [int]$pd.PhysicalSectorSize
-    health = [string]$pd.HealthStatus
+    model = $model.Trim()
+    serial = $(if ($pd) { ([string]$pd.SerialNumber).Trim() } elseif ($gd) { ([string]$gd.SerialNumber).Trim() } else { ([string]$w.SerialNumber).Trim() })
+    firmware = $(if ($pd) { [string]$pd.FirmwareVersion } else { [string]$w.FirmwareRevision })
+    media = $(if ($pd) { [string]$pd.MediaType } else { 'Unspecified' })
+    bus = $bus
+    spindle = $(if ($pd) { $pd.SpindleSpeed } else { $null })
+    sizeBytes = $size
+    sector = $(if ($pd) { [int]$pd.PhysicalSectorSize } elseif ($gd) { [int]$gd.PhysicalSectorSize } else { [int]$w.BytesPerSector })
+    health = $(if ($pd) { [string]$pd.HealthStatus } elseif ($gd) { [string]$gd.HealthStatus } else { 'Unknown' })
+    blank = $(if ($gd) { "$($gd.PartitionStyle)" -eq 'RAW' } else { $false })
     boot = ($bootDisks -contains $n)
     temp = $rc.Temperature
     wear = $rc.Wear

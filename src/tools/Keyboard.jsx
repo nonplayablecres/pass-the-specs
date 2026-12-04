@@ -39,13 +39,17 @@ const FULL_PAD = [
 ];
 const LAYOUTS = {
   laptop: [{ units: 15, rows: ROWS }],
+  // Bigger laptops often have a number pad: shown alongside, counted once any pad key is pressed
+  laptopPad: [{ units: 15, rows: ROWS }, { units: 4, rows: FULL_PAD, optional: true }],
   full: [{ units: 15, rows: FULL_MAIN }, { units: 3, rows: FULL_NAV }, { units: 4, rows: FULL_PAD }]
 };
 
 export default function Keyboard({ isMac, full }) {
   const [pressed, setPressed] = useState({});
-  const blocks = LAYOUTS[full ? 'full' : 'laptop'];
-  const codes = useMemo(() => [...new Set(blocks.flatMap((b) => b.rows.flat().map((k) => k[0])).filter(Boolean))], [blocks]);
+  const blocks = LAYOUTS[full ? 'full' : isMac ? 'laptop' : 'laptopPad'];
+  const keysOf = (bs) => [...new Set(bs.flatMap((b) => b.rows.flat().map((k) => k[0])).filter(Boolean))];
+  const padUsed = Object.keys(pressed).some((c) => c.startsWith('Numpad') || c === 'NumLock');
+  const codes = useMemo(() => keysOf(blocks.filter((b) => !b.optional || padUsed)), [blocks, padUsed]);
 
   useEffect(() => {
     const down = (e) => {
@@ -72,13 +76,13 @@ export default function Keyboard({ isMac, full }) {
   return (
     <div className="tool">
       <div className="tool-top">
-        <span>{full ? 'UK FULL-SIZE LAYOUT' : 'UK LAYOUT · Fn can’t be detected, click it once you’ve tried it'}</span>
+        <span>{full ? 'UK FULL-SIZE LAYOUT' : 'UK LAYOUT · Fn can’t be detected, click it once you’ve tried it' + (isMac ? '' : ' · Number pad: test it if it has one (turn Num Lock on)')}</span>
         <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{done}/{codes.length}</span>
       </div>
       <div style={{ overflowX: 'auto' }}>
-        <div className={"kb-blocks" + (full ? " kb-full" : "")} style={{ minWidth: full ? 860 : 760, gap: full ? 10 : 14 }}>
+        <div className={"kb-blocks" + (full ? " kb-full" : "")} style={{ minWidth: full ? 860 : blocks.length > 1 ? 900 : 760, gap: full ? 10 : 14 }}>
           {blocks.map((block, bi) => (
-            <div className="kb" key={bi} style={{ flex: `${block.units} 1 0`, minWidth: 0 }}>
+            <div className="kb" key={bi} style={{ flex: `${block.units} 1 0`, minWidth: 0, opacity: block.optional && !padUsed ? 0.45 : 1 }} title={block.optional && !padUsed ? 'Number pad: only counted once you press one of its keys' : undefined}>
               {block.rows.map((row, ri) => (
                 <div className="kb-row" key={ri}>
                   {row.map(([code, top, text, w, part], ki) => {

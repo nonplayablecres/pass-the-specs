@@ -70,7 +70,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .dot.wait { background: var(--amber); animation: blink 1s steps(2) infinite; }
 .dot.bad { background: var(--red); }
 @keyframes blink { 50% { opacity: 0.2; } }
-.types { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.types { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .type { min-height: 108px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); color: var(--text-2); font-weight: 800; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; position: relative; }
 .type[aria-pressed='true'] { background: var(--text); border-color: var(--text); color: var(--bg); }
 .type .soon { position: absolute; top: 6px; right: 6px; font-size: 9px; color: var(--muted); }
@@ -237,6 +237,17 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 /* CeX listing panel */
 .listing { display: flex; flex-direction: column; gap: 10px; }
 .listing > b { font-size: 12px; letter-spacing: 0.12em; }
+/* Grades on the result page: one row each, name in full, prices on the right */
+.grade-list { display: flex; flex-direction: column; gap: 4px; }
+.grade-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 16px; background: var(--bg); border: 1px solid var(--line-strong); color: var(--text); text-align: left; }
+.grade-row:hover { border-color: var(--text-2); }
+.grade-row.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.grade-letter { font-size: 16px; text-align: center; }
+.grade-name { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.grade-price { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.grade-price b { font-size: 16px; }
+.grade-price small { font-size: 12px; opacity: 0.7; }
+.grade-letter { font-size: 18px; }
 .grades { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .grade { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--bg); border: 1px solid var(--line-strong); color: var(--text); font-weight: 700; font-size: 13px; }
 .grade.on { background: var(--text); color: var(--bg); border-color: var(--text); }
@@ -547,3 +558,25 @@ button.badge.on { background: var(--red); }
   .home-content .start-inner:has(.warn) .grades.colours .grade { min-height: 28px; }
   .home-content .start-inner:has(.warn) { gap: 8px; }
 }
+
+/* Graphics card 3D test */
+.gpu-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 360px; background: #000; border: 1px solid var(--line); }
+.gpu-stage canvas { width: 100%; height: 100%; display: block; }
+.gpu-stage:fullscreen, .gpu-stage.running:fullscreen { max-height: none; aspect-ratio: auto; border: 0; }
+.gpu-hud { position: absolute; left: 16px; top: 14px; display: flex; gap: 18px; align-items: center; padding: 8px 12px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; }
+.gpu-hud .pixel { font-size: 13px; color: #fff; }
+
+/* MIDI: keys light up as they're played, controls show the range they've covered */
+.piano { display: flex; height: 70px; gap: 1px; background: var(--line); padding: 1px; }
+.pk { flex: 1 1 0; background: #e4e4e7; min-width: 0; }
+.pk.black { background: #27272a; height: 62%; }
+.pk.on { background: var(--red); }
+.pk.black.on { background: #b3121d; }
+.pk.now { background: #fff !important; box-shadow: inset 0 -6px 0 var(--red); }
+.cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+.cc { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); }
+.cc .pixel { font-size: 10px; width: 28px; }
+.cc-bar { position: relative; flex: 1; height: 10px; background: #26262b; }
+.cc-bar span { position: absolute; top: 0; bottom: 0; background: var(--amber); }
+.cc.full .cc-bar span { background: var(--green); }
+.cc-bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }

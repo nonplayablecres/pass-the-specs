@@ -12,9 +12,13 @@ const LOG = require('path').join(os.tmpdir(), 'pass-the-specs-log.txt');
 function log(...parts) {
   try { require('fs').appendFileSync(LOG, `[${new Date().toISOString()}] ${parts.join(' ')}\n`); } catch { /* ignore */ }
 }
+let quitting = false;
+let win = null;
 function fatal(err) {
   const msg = (err && err.stack) || String(err);
   log('FATAL', msg);
+  // While closing, a late message to a window that's already gone isn't worth a pop-up
+  if (quitting || (win && win.isDestroyed())) return;
   try { dialog.showErrorBox('Pass the Specs could not start', `${msg}\n\nA copy of this is saved in:\n${LOG}`); } catch { /* ignore */ }
 }
 process.on('uncaughtException', fatal);
@@ -23,13 +27,14 @@ log('Starting', process.platform, process.arch, 'exe:', process.execPath);
 const path = require('path');
 const fs = require('fs');
 const pkg = require('../package.json');
-const { getSystemInfo, getPorts, run } = require('./systemInfo');
+const { getSystemInfo, getPorts, run, macProfiles } = require('./systemInfo');
 const { checkForUpdate, readVersion, isNewer } = require('./updater');
 const { searchCex } = require('./cex');
 
 const isDev = !!process.env.PTS_DEV;
+// Laptops with two graphics chips: run 3D on the powerful one (graphics card test, stress test)
+app.commandLine.appendSwitch('force_high_performance_gpu');
 const SHELL_VERSION = pkg.version;
-let win = null;
 
 // Folder the app was started from (e.g. the USB stick), so updates are saved next to it.
 function appFolder() {
@@ -95,7 +100,7 @@ function createWindow() {
 
   // Allow camera, microphone and full screen (needed for the hardware tests).
   // window-management: lets the monitor test go full screen on a chosen screen
-  const allowed = ['media', 'fullscreen', 'clipboard-sanitized-write', 'window-management', 'window-placement'];
+  const allowed = ['media', 'fullscreen', 'clipboard-sanitized-write', 'window-management', 'window-placement', 'midi'];
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(allowed.includes(permission)));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.includes(permission));
 
@@ -107,6 +112,7 @@ function createWindow() {
 
   win.webContents.on('did-fail-load', (_e, code, desc, url) => log('Page failed to load', code, desc, url));
   win.webContents.on('render-process-gone', (_e, d) => log('Screen process stopped', JSON.stringify(d)));
+  win.on('closed', () => { quitting = true; });
   loadUi();
   win.webContents.once('did-finish-load', () => { if (!isDev) runUpdateCheck(); });
 }
@@ -119,12 +125,13 @@ async function runUpdateCheck() {
       shellVersion: SHELL_VERSION,
       dataDir: dataFolder()
     });
-    if (result && win) win.webContents.send('pts:update', result);
+    if (result && win && !win.isDestroyed()) win.webContents.send('pts:update', result);
   } catch (err) {
     console.log('Update check skipped:', err.message);
   }
 }
 
+ipcMain.handle('pts:mac-profiles', async () => { try { return await macProfiles(); } catch (err) { return { ok: false, error: err.message }; } });
 ipcMain.handle('pts:system-info', async () => getSystemInfo(checksFolder()));
 ipcMain.handle('pts:app-info', async () => ({
   uiVersion: currentUi().version,
@@ -168,13 +175,17 @@ ipcMain.handle('pts:ports', async () => {
 });
 
 // Saves the test report as a text file in a "reports" folder next to the app (on the USB stick)
-ipcMain.handle('pts:save-report', async (_e, { name, text }) => {
+ipcMain.handle('pts:save-report', async (_e, { name, text, replaces }) => {
   try {
     const dir = path.join(dataFolder(), 'reports');
     fs.mkdirSync(dir, { recursive: true });
     const safe = String(name || 'report').replace(/[^a-z0-9_.-]+/gi, '_').slice(0, 80);
     const file = path.join(dir, safe + '.txt');
     fs.writeFileSync(file, String(text), 'utf8');
+    // Renamed (e.g. test order number added): remove this test's previous file. Only ever inside the reports folder.
+    if (replaces && typeof replaces === 'string' && path.dirname(path.resolve(replaces)) === path.resolve(dir) && path.resolve(replaces) !== path.resolve(file)) {
+      try { fs.unlinkSync(replaces); } catch { /* already gone */ }
+    }
     return { ok: true, file };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -210,6 +221,33 @@ ipcMain.handle('pts:touch-id', async (_e, action) => {
   }
 });
 
+// Saves the full report page as a PDF in the reports folder, from HTML the screens built
+ipcMain.handle('pts:save-pdf', async (_e, { name, html }) => {
+  let pdfWin = null;
+  try {
+    const dir = path.join(dataFolder(), 'reports');
+    fs.mkdirSync(dir, { recursive: true });
+    const safe = String(name || 'report').replace(/[^a-z0-9_.-]+/gi, '_').slice(0, 80);
+    const file = path.join(dir, safe + '.pdf');
+    pdfWin = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    await pdfWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html)));
+    const pdf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'none' } });
+    fs.writeFileSync(file, pdf);
+    return { ok: true, file };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally {
+    if (pdfWin && !pdfWin.isDestroyed()) pdfWin.destroy();
+  }
+});
+// Opens a saved report (only files inside the reports folder)
+ipcMain.handle('pts:open-report', async (_e, file) => {
+  const dir = path.resolve(path.join(dataFolder(), 'reports'));
+  if (typeof file !== 'string' || path.dirname(path.resolve(file)) !== dir) return { ok: false };
+  const err = await shell.openPath(file);
+  return { ok: !err, error: err || undefined };
+});
+
 // Saves Windows' own battery report (an HTML page) into the reports folder on the stick
 ipcMain.handle('pts:battery-report', async (_e, name) => {
   if (process.platform !== 'win32') return { ok: false, error: 'Windows only' };
@@ -234,8 +272,15 @@ ipcMain.handle('pts:factory-reset', async () => {
       return { ok: true };
     }
     if (process.platform === 'darwin') {
-      await run('open', ['-a', 'Erase Assistant'], 10000);
-      return { ok: true };
+      // Erase Assistant only exists on Apple silicon / T2 Macs with macOS 12 or newer.
+      // Anything else (or if it won't open) is reset from Recovery instead.
+      const silicon = process.arch === 'arm64' || /Apple/i.test(await run('sysctl', ['-n', 'machdep.cpu.brand_string']));
+      const t2 = /T2/i.test(await run('system_profiler', ['SPiBridgeDataType'], 20000));
+      const major = parseInt(String(await run('sw_vers', ['-productVersion'])).trim(), 10) || 0;
+      const app = ['/System/Library/CoreServices/Erase Assistant.app', '/System/Library/CoreServices/Applications/Erase Assistant.app'].find((p) => fs.existsSync(p));
+      if (!app || major < 12 || (!silicon && !t2)) return { ok: false, recovery: true, silicon, error: 'Erase Assistant isn’t available on this Mac. Reset it from Recovery (steps below).' };
+      const opened = await new Promise((resolve) => require('child_process').execFile('open', [app], { timeout: 10000 }, (err) => resolve(!err)));
+      return opened ? { ok: true, silicon } : { ok: false, recovery: true, silicon, error: 'Erase Assistant wouldn’t open. Reset it from Recovery (steps below).' };
     }
     return { ok: false, error: 'Not supported on this system' };
   } catch (err) {
@@ -247,4 +292,5 @@ app.whenReady().then(() => {
   log('Ready, opening window');
   try { createWindow(); } catch (err) { fatal(err); }
 }).catch(fatal);
-app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', () => { quitting = true; app.quit(); });

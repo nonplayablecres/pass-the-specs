@@ -24,6 +24,8 @@ export const DEVICE_TYPES = [
   { id: 'microphone', name: 'Microphone', list: 'microphone', ready: true, icon: 'M9 3h6v10H9zM5 11a7 7 0 0014 0M12 18v3M8 21h8' },
   { id: 'keyboard', name: 'Keyboard', list: 'keyboard', ready: true, icon: 'M2 8h20v9H2zM6 11h.01M10 11h.01M14 11h.01M18 11h.01M7 14h10' },
   { id: 'mouse', name: 'Mouse', list: 'mouse', ready: true, icon: 'M12 3a6 6 0 016 6v6a6 6 0 01-12 0V9a6 6 0 016-6zM12 3v6M6 9h12' },
+  { id: 'midi', name: 'MIDI / DJ', list: 'midi', ready: true, icon: 'M2 6h20v12H2zM6 6v7M10 6v7M14 6v7M18 6v7M5 16h2M9 16h2M13 16h2M17 16h2' },
+  { id: 'gpu', name: 'GPU', list: 'gpu', ready: true, icon: 'M2 7h20v10H2zM5 17v3M7 12a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0M15 10h4M15 14h4' },
   { id: 'drive', name: 'Drive', list: 'drive', ready: true, icon: 'M3 6h18v12H3zM7 14h.01M11 14h6M3 10h18' },
   { id: 'tablet', name: 'Tablet', ready: false, icon: 'M5 3h14v18H5zM11 18h2' },
   { id: 'phone', name: 'Phone', ready: false, icon: 'M8 2h8v20H8zM11 18h2' }
@@ -40,7 +42,7 @@ export const COMPUTER_CHECKS = [
   { id: 'm8', section: M, title: 'Boot test', how: 'Boots cleanly to the desktop.' },
   { id: 'm9', section: M, title: 'Encryption / BitLocker removed', how: 'Drive must not be encrypted.' },
   { id: 'v6', section: M, title: '‘Find My’ removed', how: 'Mac only: Find My / Activation Lock must be off.' },
-  { id: 'm10', section: M, title: 'Remote management', how: 'Not enrolled in any company management (Intune, Azure AD, domain, MDM).' },
+  { id: 'm10', section: M, title: 'Remote management', how: 'Not enrolled in any company management (Intune, Azure AD, domain, MDM). On a Mac, run the full profile check: it asks for the Mac’s password once.', tool: 'profiles' },
   { id: 'm11', section: M, title: 'Functionality (stress test)', how: 'Pushes the processor, graphics and memory hard for a minute. Watches for freezes, crashes and overheating slow-downs.', tool: 'stress' },
   { id: 'm12', section: M, title: 'Trackpad + input', how: 'Move, tap, click both buttons and two-finger scroll in the box.', tool: 'trackpad' },
   { id: 'm13', section: M, title: 'Fingerprint scanner', how: 'Check the fingerprint reader recognises a finger.', tool: 'fingerprint' },
@@ -51,7 +53,7 @@ export const COMPUTER_CHECKS = [
   { id: 'm18', section: M, title: 'Speakers', how: 'Play each side. Both channels work, no rattle.', tool: 'speaker' },
   { id: 'm19', section: M, title: 'Camera', how: 'Clear picture and the camera light comes on.', tool: 'camera' },
   { id: 'm20', section: M, title: 'Microphone', how: 'Talk normally. The meter moves and playback is clear.', tool: 'mic' },
-  { id: 'm21', section: M, title: 'Ports', how: 'Plug a USB device into each port in turn, and a screen into HDMI / DisplayPort. Each one ticks off as it’s detected.', tool: 'ports' },
+  { id: 'm21', section: M, title: 'Ports', how: 'Plug something into each port in turn: USB sticks in every USB-A and USB-C port, a screen into HDMI / DisplayPort, a network cable, headphones and an SD card. Each one ticks off as it’s detected.', tool: 'ports' },
   { id: 'm22', section: M, title: 'Memory card slot', how: 'Insert a memory card. It passes by itself as soon as the card is read.', tool: 'card' },
   { id: 'm23', section: M, title: 'Eject mechanism', how: 'Eject the disc tray three times. Clean every time.' },
   { id: 'm24', section: M, title: 'Battery', how: 'Battery health and charging.' },
@@ -121,9 +123,29 @@ export const DRIVE_CHECKS = [
   { id: 'd5', section: M, title: 'Format', how: 'Optional: wipes the drive and formats it ready to sell. Not needed? Just press PASS.', tool: 'drive', step: 'format' }
 ];
 
+// Graphics card: fitted in a test PC with the screen plugged into the card
+export const GPU_CHECKS = [
+  { id: 'g1', section: M, title: 'Right card detected', how: 'The 3D test has to run on the card being tested. Check the name and memory match it.', tool: 'gpu', step: 'info' },
+  { id: 'g2', section: M, title: '3D stress test', how: 'Runs a heavy 3D scene full screen for two minutes, like Heaven or 3DMark. Watches frame rate, freezes, driver crashes and slow-downs from heat.', tool: 'gpu', step: 'stress' },
+  { id: 'g3', section: M, title: 'No artefacts', how: 'During the 3D test: no flickering, coloured dots, lines or stretched shapes, and the screen never went black.' },
+  { id: 'g4', section: M, title: 'Fans + noise', how: 'Every fan spins under load. No grinding, rattling or loud coil whine.' },
+  { id: 'g5', section: M, title: 'Display outputs', how: 'Plug the screen into each HDMI / DisplayPort on the card in turn. Every one shows a picture.' },
+  { id: 'g6', section: M, title: 'Physical condition', how: 'No damaged fins, fans or bracket, no missing screws, power sockets and the gold connector intact.' }
+];
+
+// MIDI keyboards, pad controllers and DJ decks (plugged in by USB)
+export const MIDI_CHECKS = [
+  { id: 'x1', section: M, title: 'Connects', how: 'Plug it in by USB (switch it on if it has a power button). Passes by itself as soon as it’s detected.', tool: 'midi', step: 'detect' },
+  { id: 'x2', section: M, title: 'Keys + pads', how: 'Press every key and pad, soft then hard. Each one lights up when it registers. No pads? Just press PASS.', tool: 'midi', step: 'notes' },
+  { id: 'x3', section: M, title: 'Knobs, faders + jog wheels', how: 'Turn every knob, slide every fader end to end and spin the jog wheels. Each bar fills when the whole range works.', tool: 'midi', step: 'controls' },
+  { id: 'x4', section: M, title: 'Buttons + lights', how: 'Every button responds and its light comes on. Screens on the unit (if any) show clearly.' },
+  { id: 'x5', section: M, title: 'Sound output', how: 'DJ controllers with a sound card: pick it as the output and play both sides through the master and headphone sockets. No sound card? Just press PASS.', tool: 'speaker' },
+  { id: 'x6', section: M, title: 'Physical condition', how: 'No missing knobs or fader caps, sockets firm, no cracks. Power supply included if it needs one.' }
+];
+
 const LISTS = {
   console: CONSOLE_CHECKS, controller: CONTROLLER_CHECKS, monitor: MONITOR_CHECKS, headphones: HEADPHONE_CHECKS,
-  microphone: MIC_CHECKS, keyboard: KEYBOARD_CHECKS, mouse: MOUSE_CHECKS, drive: DRIVE_CHECKS, computer: COMPUTER_CHECKS
+  microphone: MIC_CHECKS, keyboard: KEYBOARD_CHECKS, mouse: MOUSE_CHECKS, drive: DRIVE_CHECKS, gpu: GPU_CHECKS, midi: MIDI_CHECKS, computer: COMPUTER_CHECKS
 };
 
 export function checksFor(deviceType) {

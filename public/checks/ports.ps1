@@ -3,20 +3,35 @@
 $ErrorActionPreference = 'SilentlyContinue'
 $out = [ordered]@{}
 
-# Top-level USB devices and which physical port they are in
+# Top-level USB devices and which physical port they are in.
+# LocationInfo ("Port_#0002.Hub_#0001") names the port; some USB-C / USB4 ports leave it
+# blank, so the full location path is used as a fallback.
 $usb = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like 'USB\VID_*' -and $_.InstanceId -notmatch '&MI_' })
 $loc = @{}
+$path = @{}
 if ($usb.Count) {
   foreach ($p in (Get-PnpDeviceProperty -InstanceId $usb.InstanceId -KeyName 'DEVPKEY_Device_LocationInfo')) { $loc[$p.InstanceId] = "$($p.Data)" }
+  foreach ($p in (Get-PnpDeviceProperty -InstanceId $usb.InstanceId -KeyName 'DEVPKEY_Device_LocationPaths')) { $path[$p.InstanceId] = "$(@($p.Data)[0])" }
 }
-$out.usb = @($usb | ForEach-Object { [ordered]@{ id = $_.InstanceId; name = "$($_.FriendlyName)"; port = $loc[$_.InstanceId] } })
+$out.usb = @($usb | ForEach-Object {
+  $l = $loc[$_.InstanceId]; $lp = $path[$_.InstanceId]
+  [ordered]@{ id = $_.InstanceId; name = "$($_.FriendlyName)"; port = $(if ($l -match 'Port_#') { $l } elseif ($lp) { $lp } elseif ($l) { $l } else { $_.InstanceId }); usbc = ($lp -match 'USB4|TBT|UCSI') }
+})
 
-# A memory card in a built-in reader (SD / MMC bus, or a card-reader disk with media in it)
-$card = @(Get-Disk | Where-Object { "$($_.BusType)" -match 'SD|MMC' -or ("$($_.FriendlyName)" -match 'card|SD|MMC' -and "$($_.BusType)" -ne 'USB') })
-$out.card = [ordered]@{ present = ($card.Count -gt 0); name = $(if ($card.Count) { "$($card[0].FriendlyName) $([math]::Round($card[0].Size / 1000000000))GB" } else { '' }) }
+# A memory card in a card reader: an SD / MMC disk, or a card-reader disk that has a card in it
+$cardDisks = @(Get-Disk | Where-Object { $_.Size -gt 0 -and ("$($_.BusType)" -match 'SD|MMC' -or "$($_.FriendlyName)" -match 'card|SD/|SD |MMC|reader|SDXC|SDHC|Multi') })
+if (-not $cardDisks.Count) {
+  $cardDisks = @(Get-CimInstance Win32_DiskDrive | Where-Object { $_.Size -gt 0 -and "$($_.Model) $($_.PNPDeviceID)" -match 'SD|MMC|card|reader|RTSUER|GENSTOR' } | ForEach-Object { [pscustomobject]@{ FriendlyName = $_.Model; Size = $_.Size } })
+}
+$out.card = [ordered]@{ present = ($cardDisks.Count -gt 0); name = $(if ($cardDisks.Count) { "$($cardDisks[0].FriendlyName) $([math]::Round($cardDisks[0].Size / 1000000000))GB" } else { '' }) }
 
-# Wired network
-$eth = Get-NetAdapter -Physical | Where-Object { $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|802\.11|WLAN|Bluetooth' }
-$out.ethernet = [ordered]@{ present = [bool]$eth; up = [bool]($eth | Where-Object { $_.Status -eq 'Up' }) }
+# Wired network: any wired (802.3) adapter, built-in or USB. "up" = a live cable is in it.
+$eth = @(Get-NetAdapter -IncludeHidden | Where-Object { "$($_.MediaType)" -eq '802.3' -and $_.HardwareInterface -and "$($_.InterfaceDescription)" -notmatch 'Wi-?Fi|Wireless|802\.11|WLAN|Bluetooth|Virtual|Hyper-V|VPN|TAP|Loopback' })
+$out.ethernet = [ordered]@{ present = ($eth.Count -gt 0); up = [bool]($eth | Where-Object { $_.Status -eq 'Up' -or "$($_.MediaConnectionState)" -eq 'Connected' }) }
+
+# Headphone jack: Windows adds (or switches on) a Headphones / Headset sound device when
+# something is plugged into the jack.
+$jack = @(Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.Status -eq 'OK' -and "$($_.FriendlyName)" -match 'Headphone|Headset|Earphone|Line Out|Casque|Kopfh' })
+$out.audio = @($jack | ForEach-Object { "$($_.FriendlyName)" })
 
 $out | ConvertTo-Json -Depth 4 -Compress

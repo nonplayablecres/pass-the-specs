@@ -1,11 +1,13 @@
 import { DEVICE_TYPES, checksFor } from '../data/checklists.js';
-import { SETTINGS, isIMac, parseListing } from '../lib/autoChecks.js';
+import { SETTINGS, isIMac, macColoursFor, parseListing } from '../lib/autoChecks.js';
 import Battery from '../components/Battery.jsx';
 import { Lockup } from '../components/Logo.jsx';
 
 const MODEL_HINT = {
   monitor: 'Found automatically when you run the screen tests, or type it',
   drive: 'Found automatically when you pick the drive, or type it',
+  midi: 'Found automatically when it’s plugged in, or type it (e.g. Pioneer DDJ-400)',
+  gpu: 'Found automatically from the card, or type it (e.g. RTX 3070)',
   headphones: 'e.g. Sony WH-1000XM4',
   microphone: 'e.g. Blue Yeti',
   keyboard: 'e.g. Logitech G915',
@@ -22,7 +24,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
   // MacBooks: CeX colour codes. Apple-silicon iMacs: colour names. Intel iMacs: no colour.
   const imac = isIMac(info);
   const silicon = info && /\bm[1-9]\b|apple/i.test(String(info.cpu || ''));
-  const colours = !info || info.platform !== 'mac' ? [] : imac ? (silicon ? SETTINGS.imacColours.map((n) => [n, n]) : []) : SETTINGS.macColours;
+  const colours = !info || info.platform !== 'mac' ? [] : imac ? (silicon ? SETTINGS.imacColours.map((n) => [n, n]) : []) : macColoursFor(info);
   const autoDone = autoRows.filter((r) => r.status === 'pass').length;
   const autoBad = autoRows.filter((r) => r.status === 'fail').length;
   const showAside = isComputer && info && autoRows.length > 0;
@@ -126,7 +128,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
               {colours.map(([code, name]) => (
                 <button key={code} type="button" className={'grade' + (colour === code ? ' on' : '')} aria-pressed={colour === code} onClick={() => setColour(colour === code ? '' : code)}>
                   <span style={{ fontSize: 13 }}>{name}</span>
-                  <span className="pixel" style={{ fontSize: 9 }}>{code}</span>
+                  {code !== name && <span className="pixel" style={{ fontSize: 9 }}>{code}</span>}
                 </button>
               ))}
             </div>
