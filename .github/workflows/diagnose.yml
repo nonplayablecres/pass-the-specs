@@ -4,27 +4,27 @@ on:
 permissions:
   contents: read
 jobs:
-  selftest:
+  check:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm install
-      - name: Make a 1 GB virtual card (V:) with a file on it
+      - name: Blank (unformatted) 1 GB disk + a formatted one
         shell: pwsh
         run: |
-          "create vdisk file=`"$env:RUNNER_TEMP\card.vhdx`" maximum=1024 type=expandable`nattach vdisk`ncreate partition primary`nformat fs=exfat quick label=CARD`nassign letter=V" | Set-Content dp.txt
-          diskpart /s dp.txt
-          $bytes = New-Object byte[] (20MB); (New-Object Random 42).NextBytes($bytes); [IO.File]::WriteAllBytes('V:\photo.bin', $bytes)
-          (Get-FileHash V:\photo.bin).Hash | Set-Content before.txt
-      - run: npx electron scripts/drive-selftest.js V
-        timeout-minutes: 5
-      - name: Card formatted (FAT32)
-        shell: pwsh
+          "create vdisk file=`"$env:RUNNER_TEMP\blank.vhdx`" maximum=1024 type=expandable`nattach vdisk" | Set-Content dp1.txt
+          diskpart /s dp1.txt
+          "create vdisk file=`"$env:RUNNER_TEMP\card.vhdx`" maximum=1024 type=expandable`nattach vdisk`ncreate partition primary`nformat fs=exfat quick label=CARD`nassign letter=V" | Set-Content dp2.txt
+          diskpart /s dp2.txt
+      - name: drives.ps1
+        shell: powershell
         run: |
-          $vhd = Get-DiskImage -ImagePath "$env:RUNNER_TEMP\card.vhdx"
-          $vols = Get-Disk -Number $vhd.Number | Get-Partition | Get-Volume
-          Write-Output "::notice title=after::$($vols | Select-Object DriveLetter,FileSystem,Size,HealthStatus | ConvertTo-Json -Compress)"
-          if (-not ($vols | Where-Object FileSystem -eq 'FAT32')) { exit 1 }
+          $j = powershell -NoProfile -ExecutionPolicy Bypass -File public/checks/drives.ps1
+          $d = $j | ConvertFrom-Json
+          foreach ($x in $d) { Write-Output "::notice title=drive $($x.number)::$($x.model) | $($x.bus) | $($x.sizeBytes) | blank=$($x.blank) | vols=$(@($x.volumes).Count)" }
+          if (-not ($d | Where-Object { $_.blank })) { Write-Output "::error title=drives::blank disk not listed"; exit 1 }
+      - name: ports.ps1
+        shell: powershell
+        run: |
+          $j = powershell -NoProfile -ExecutionPolicy Bypass -File public/checks/ports.ps1
+          Write-Output "::notice title=ports::$j"
+          $null = $j | ConvertFrom-Json
