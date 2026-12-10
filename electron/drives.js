@@ -263,7 +263,7 @@ async function readSpeed(d, seconds = 6) {
 
 // Writes a temporary file on one of the drive's partitions (several writes at once, like a
 // benchmark), makes sure it has really reached the drive, then deletes it
-async function writeSpeed(volume, maxMB = 2048, maxSeconds = 20) {
+async function writeSpeed(volume, maxMB = 2048, maxSeconds = 20, send = () => {}) {
   const root = /^[A-Z]$/i.test(volume.letter) ? volume.letter + ':\\' : volume.letter;
   const free = Number(volume.free) || 0;
   const chunk = 8 * MB;
@@ -274,6 +274,8 @@ async function writeSpeed(volume, maxMB = 2048, maxSeconds = 20) {
   const fh = await fs.promises.open(file, 'w');
   let pos = 0;
   const t0 = performance.now();
+  // Live progress for the screen: how far, and the speed so far
+  const tell = setInterval(() => { const t = (performance.now() - t0) / 1000; send({ phase: 'write', done: Math.min(1, Math.max(pos / total, t / maxSeconds)), mbs: t > 0.3 ? Math.min(pos, total) / MB / t : null }); }, 250);
   try {
     const worker = async () => {
       while (pos < total && !(job && job.stop) && performance.now() - t0 < maxSeconds * 1000) {
@@ -283,8 +285,10 @@ async function writeSpeed(volume, maxMB = 2048, maxSeconds = 20) {
       }
     };
     await Promise.all(Array.from({ length: 4 }, worker));
+    send({ phase: 'write', done: 1, mbs: null, finishing: true });
     await fh.sync();
   } finally {
+    clearInterval(tell);
     await fh.close().catch(() => {});
   }
   const secs = (performance.now() - t0) / 1000;
@@ -292,7 +296,7 @@ async function writeSpeed(volume, maxMB = 2048, maxSeconds = 20) {
   return Math.min(pos, total) / MB / secs;
 }
 
-async function speed(_checksDir, { number, sizeBytes, volumes, flash }, send) {
+async function speed(_checksDir, { number, sizeBytes, volumes, flash, boot }, send) {
   const out = { ok: true, read: null, write: null, notes: [] };
   job = { stop: false };
   try {
@@ -300,13 +304,17 @@ async function speed(_checksDir, { number, sizeBytes, volumes, flash }, send) {
       send({ phase: 'read' });
       try { out.read = await readSpeed({ number, sizeBytes, volumes }); } catch (err) { out.notes.push('Read test: ' + err.message); if (err.details) out.details = err.details; }
     } else {
-      out.notes.push('Read speed needs Windows (macOS doesn’t let apps read the drive directly)');
+      out.notes.push('Read speed is Windows only: macOS keeps a just-written file in memory, so reading it back would only measure the memory. The Mac is judged on write speed and its drive health.');
     }
     if (job.stop) return { ...out, stopped: true };
-    const vol = (volumes || []).filter((v) => v.free > 150 * MB).sort((a, b) => b.free - a.free)[0];
+    let vol = (volumes || []).filter((v) => v.free > 150 * MB).sort((a, b) => b.free - a.free)[0];
+    // A Mac's own drive: its volumes sit in a separate APFS container, so write to the temp folder (same drive)
+    if (!vol && process.platform === 'darwin' && boot) {
+      try { const st = await fs.promises.statfs(require('os').tmpdir()); vol = { letter: require('os').tmpdir(), free: Number(st.bavail) * Number(st.bsize) }; } catch { /* none */ }
+    }
     if (vol) {
       send({ phase: 'write' });
-      try { out.write = await writeSpeed(vol, flash ? 256 : 2048, flash ? 6 : 20); } catch (err) { out.notes.push('Write test: ' + err.message); }
+      try { out.write = await writeSpeed(vol, flash ? 256 : 2048, flash ? 6 : 20, send); } catch (err) { out.notes.push('Write test: ' + err.message); }
     } else {
       out.notes.push('No partition with free space, so write speed wasn’t tested (format the drive to test it)');
     }

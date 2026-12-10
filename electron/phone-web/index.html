@@ -109,9 +109,12 @@
   const RELAY = (HASH.get('r') || 'https://ntfy.sh').replace(/\/$/, '');
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let S = new URLSearchParams(location.search).get('s') || '';
-  if (REMOTE) {
+  if (REMOTE && /^iphone-[a-z0-9]{8,40}$/.test(HASH.get('s') || '')) {
+    S = HASH.get('s'); // the QR of an iPhone plugged into the hub: this page belongs to that phone
+    try { localStorage.setItem('pts-phone-id', S); } catch (e) { /* fine */ }
+  } else if (REMOTE) {
     try { S = localStorage.getItem('pts-phone-id') || ''; } catch (e) { /* private mode */ }
-    if (!/^iphone-[a-z0-9]{8}$/.test(S)) { S = 'iphone-' + Math.random().toString(36).slice(2, 10).padEnd(8, '0'); try { localStorage.setItem('pts-phone-id', S); } catch (e) { /* fine */ } }
+    if (!/^iphone-[a-z0-9]{8,40}$/.test(S)) { S = 'iphone-' + Math.random().toString(36).slice(2, 10).padEnd(8, '0'); try { localStorage.setItem('pts-phone-id', S); } catch (e) { /* fine */ } }
   }
   const STEPS = ['buttons', 'display', 'camera', 'vibration', 'light', 'speakers', 'mic', 'frequency', 'movement', 'call', 'unlock'];
   const NAMES = { buttons: 'Buttons', display: 'Display', camera: 'Camera', vibration: 'Vibration', light: 'Light + proximity', speakers: 'Speakers', mic: 'Microphone', frequency: 'Frequency', movement: 'Movement', call: 'Call', unlock: IOS ? 'Face ID / Touch ID' : 'Fingerprint + face' };
@@ -175,7 +178,7 @@
   const answer = (status, detail) => { if (busy) return; busy = true; document.querySelectorAll('.b-pass,.b-fail,.skip').forEach((b) => { b.disabled = true; }); send({ type: 'answer', step, status, detail: detail || '' }); };
   const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
   const later = (fn, ms) => { const t = setTimeout(fn, ms); cleanup.push(() => clearTimeout(t)); };
-  const stopAll = () => { cleanup.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); cleanup = []; };
+  const stopAll = () => { cleanup.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); cleanup = []; try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* fine */ } };
 
   function top() {
     const n = STEPS.indexOf(step) + 1;
@@ -200,7 +203,7 @@
       <div class="centre"><span class="mark pass" style="width:88px;height:88px"></span><h1>Connected</h1>
       <span class="sub">${d.name || 'This phone'} is linked to the PC.<br>These were checked already:</span><div class="chips">${chips}</div></div>
       <div class="answer"><button class="start" data-go>START TEST ▶</button><span class="hint">Or press Start on the PC · ${STEPS.length} steps, about 4 minutes</span></div>`);
-    app.querySelector('[data-go]').addEventListener('click', (e) => { ctxNow(); askMotion(); e.target.disabled = true; send({ type: 'start' }); });
+    app.querySelector('[data-go]').addEventListener('click', (e) => { ctxNow(); unlockSpeech(); askMotion(); e.target.disabled = true; send({ type: 'start' }); });
   }
 
   const SCREENS = {
@@ -322,7 +325,7 @@
     },
 
     mic() {
-      render(top() + head('Stay quiet', 'Records three seconds, then plays it back. Say a few words while it records.') + `<div class="body"><div class="meter" data-meter>${'<span style="height:8px"></span>'.repeat(16)}</div><div class="rows">${row('rec', 'Recording', 'in a moment', 'now')}</div></div>` + bar({ again: '↻ RECORD AGAIN', note: 'Playback clear? PASS' }));
+      render(top() + head('Listen', 'It says “Microphone test, one, two, three”, records it, then plays it back.') + `<div class="body"><div class="meter" data-meter>${'<span style="height:8px"></span>'.repeat(16)}</div><div class="rows">${row('rec', 'Recording', 'in a moment', 'now')}</div></div>` + bar({ again: '↻ SAY IT AGAIN', note: 'Playback clear? PASS' }));
       const run = async () => {
         let stream;
         try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { setRow('rec', 'fail', 'microphone blocked'); return; }
@@ -335,9 +338,10 @@
         let raf = requestAnimationFrame(tick); cleanup.push(() => cancelAnimationFrame(raf));
         const rec = new MediaRecorder(stream); const parts = [];
         rec.ondataavailable = (e) => parts.push(e.data);
-        setRow('rec', 'now', 'recording…');
+        setRow('rec', 'now', 'saying the test phrase…');
         rec.start();
-        await new Promise((r) => setTimeout(r, 3000));
+        await say('Microphone test. One, two, three.');
+        await new Promise((r) => setTimeout(r, 400));
         await new Promise((r) => { rec.onstop = r; rec.stop(); });
         cancelAnimationFrame(raf);
         stream.getTracks().forEach((t) => t.stop());
@@ -456,6 +460,22 @@
       <div class="answer"><button class="start" data-dev>TURN OFF USB DEBUGGING</button><span class="hint">Do this last: the PC loses the phone straight after</span></div>`);
     app.querySelector('[data-dev]').addEventListener('click', () => send({ type: 'devOff' }));
   }
+
+  // Says a phrase out loud (the phone's own voice). Falls back to a short tune if speech isn't available.
+  function say(text) {
+    return new Promise((resolve) => {
+      const fallback = () => { const c = ctxNow(); if (!c) return setTimeout(resolve, 2500); [523, 659, 784, 1047].forEach((f, i) => { const o = c.createOscillator(); const g = c.createGain(); g.gain.value = 0.4; o.frequency.value = f; o.connect(g).connect(c.destination); o.start(c.currentTime + i * 0.35); o.stop(c.currentTime + i * 0.35 + 0.3); }); setTimeout(resolve, 1600); };
+      if (!window.speechSynthesis) return fallback();
+      const u = new SpeechSynthesisUtterance(text);
+      let ended = false;
+      const done = () => { if (!ended) { ended = true; resolve(); } };
+      u.onend = done; u.onerror = () => { if (!ended) { ended = true; fallback(); } };
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      setTimeout(done, 6000);
+    });
+  }
+  // iPhones only allow speech that was started by a tap once: the START tap does that
+  const unlockSpeech = () => { try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) { /* fine */ } };
 
   // ---------- Sound in, sound out (speakers + frequency) ----------
   async function toneAndListen(freqs, ms) {

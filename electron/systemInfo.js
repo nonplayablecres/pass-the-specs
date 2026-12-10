@@ -239,20 +239,32 @@ async function batteryNow(checksDir) {
   if (process.platform === 'win32') return { ok: true, ...(await runScript(checksDir, 'battery-now.ps1', 15000)) };
   if (process.platform === 'darwin') {
     const out = await run('ioreg', ['-rn', 'AppleSmartBattery'], 10000);
-    const num = (k) => { const m = out.match(new RegExp('"' + k + '"\\s*=\\s*(-?\\d+)')); return m ? Number(m[1]) : null; };
-    const yes = (k) => new RegExp('"' + k + '"\\s*=\\s*Yes').test(out);
+    // Only the battery's own top-level lines ("Key" = value), not the copies nested inside BatteryData
+    const top = out.split(/\r?\n/).filter((l) => /^\s*\|?\s*"[A-Za-z]+"\s=\s/.test(l)).join('\n');
+    const num = (k) => { const m = top.match(new RegExp('"' + k + '"\\s=\\s(-?\\d+)')); return m ? Number(m[1]) : null; };
+    const yes = (k) => new RegExp('"' + k + '"\\s=\\sYes').test(top);
     if (!out.trim()) return { ok: true, present: false };
     // Current draw is stored as an unsigned 64-bit number, so negatives come out huge
-    const rawAmps = (out.match(/"(?:InstantAmperage|Amperage)"\s*=\s*(\d+)/) || [])[1];
+    const rawAmps = (top.match(/"(?:InstantAmperage|Amperage)"\s=\s(\d+)/) || [])[1];
     let amps = null;
-    if (rawAmps) { let b = BigInt(rawAmps); if (b > 0x7fffffffn) b -= 1n << 64n; amps = Number(b); }
+    if (rawAmps) { let b = BigInt(rawAmps); if (b > 0x7fffffffffffffffn) b -= 1n << 64n; amps = Number(b); }
+    // On Apple silicon CurrentCapacity / MaxCapacity are percentages; the mAh values are the AppleRaw ones.
+    // Never mix the two: that's what made a healthy MacBook look like it would last 12 minutes.
+    const rawNow = num('AppleRawCurrentCapacity');
+    const rawFull = num('AppleRawMaxCapacity') ?? num('NominalChargeCapacity');
+    const pctNow = num('CurrentCapacity'); const pctMax = num('MaxCapacity');
+    const percentStyle = pctMax != null && pctMax <= 100;
+    const fullMah = rawFull ?? (percentStyle ? (num('DesignCapacity') && pctMax ? Math.round(num('DesignCapacity') * pctMax / 100) : null) : pctMax);
+    const remainingMah = rawNow ?? (percentStyle ? (fullMah && pctNow != null ? Math.round(fullMah * pctNow / (pctMax || 100)) : null) : pctNow);
+    const tte = num('AvgTimeToEmpty') ?? num('TimeRemaining');
     return {
       ok: true, present: true, unit: 'mAh',
       plugged: yes('ExternalConnected'),
-      remaining: num('AppleRawCurrentCapacity') ?? num('CurrentCapacity'),
-      full: num('AppleRawMaxCapacity') ?? num('MaxCapacity'),
-      rate: amps != null ? Math.abs(amps) : null,
-      percent: null
+      remaining: remainingMah,
+      full: fullMah,
+      rate: amps != null && amps < 0 ? Math.abs(amps) : amps != null && amps > 0 && !yes('ExternalConnected') ? amps : null, // mA being used
+      percent: percentStyle && pctNow != null ? pctNow : null,
+      minutesLeft: tte != null && tte > 0 && tte < 65535 ? tte : null // macOS's own estimate
     };
   }
   return { ok: false, error: 'Not supported here' };

@@ -252,6 +252,41 @@ async function htmlToPdf(name, html) {
   }
 }
 ipcMain.handle('pts:save-pdf', async (_e, { name, html }) => htmlToPdf(name, html));
+// The tester pressed SAVE: the text report, the PDF and (Windows) the battery report, in the
+// reports folder. One set per machine per day: saving again, or testing the same machine again
+// the same day, replaces the earlier files (remembered in reports/index.json).
+ipcMain.handle('pts:save-final', async (_e, { key, name, text, html, battery }) => {
+  try {
+    const dir = path.join(dataFolder(), 'reports');
+    fs.mkdirSync(dir, { recursive: true });
+    const indexFile = path.join(dir, 'index.json');
+    let index = {};
+    try { index = JSON.parse(fs.readFileSync(indexFile, 'utf8')) || {}; } catch { /* first one */ }
+    const k = String(key || name).slice(0, 200);
+    const old = Array.isArray(index[k]) ? index[k] : [];
+    const files = [];
+    const txt = path.join(dir, safeName(name) + '.txt');
+    fs.writeFileSync(txt, String(text || ''), 'utf8');
+    files.push(txt);
+    let pdf = null;
+    if (html) { const r = await htmlToPdf(name, html); if (r.ok) { pdf = r.file; files.push(r.file); } }
+    let batt = null;
+    if (battery && process.platform === 'win32') {
+      batt = path.join(dir, safeName(name) + ' battery.html');
+      try { await run('powercfg.exe', ['/batteryreport', '/output', batt], 30000); if (fs.existsSync(batt)) files.push(batt); else batt = null; } catch { batt = null; }
+    }
+    // Earlier files for this machine today that weren't just rewritten: removed (only ever inside the reports folder)
+    for (const f of old) {
+      if (files.includes(f)) continue;
+      if (path.dirname(path.resolve(f)) === path.resolve(dir)) { try { fs.unlinkSync(f); } catch { /* gone */ } }
+    }
+    index[k] = files;
+    fs.writeFileSync(indexFile, JSON.stringify(index, null, 1), 'utf8');
+    return { ok: true, file: txt, pdf, battery: batt, replaced: old.filter((f) => !files.includes(f)).length };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
 ipcMain.handle('pts:open-folder', async () => {
   const dir = path.join(dataFolder(), 'reports');
   fs.mkdirSync(dir, { recursive: true });
@@ -313,7 +348,7 @@ let hubCodeNow = '';
 let relayUp = false;
 const PHONE_PAGE = 'https://nonplayablecres.github.io/pass-the-specs/phone/';
 function hubInfo() {
-  return { ...link.hubCode(), name: os.hostname(), linkCode: hubCodeNow ? relay.showCode(hubCodeNow) : '', online: relayUp, phoneUrl: hubCodeNow ? `${PHONE_PAGE}#c=${hubCodeNow}` : '' };
+  return { ...link.hubCode(), name: os.hostname(), linkCode: hubCodeNow ? relay.showCode(hubCodeNow) : '', online: relayUp, phoneUrl: hubCodeNow ? `${PHONE_PAGE}#c=${hubCodeNow}` : '', iphone: phones && phones.iphoneStatus ? phones.iphoneStatus() : null };
 }
 const send = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send(channel, data); };
 function resultsFolder() { return path.join(dataFolder(), 'results'); }
@@ -352,8 +387,20 @@ function startLink() {
 // A report has arrived (or been saved on the hub): make its PDF here, note when, keep it tidy
 const pdfQueue = {};
 async function finishReport(rec, arrived) {
-  const events = Array.isArray(rec.events) ? rec.events.slice() : [];
+  let events = Array.isArray(rec.events) ? rec.events.slice() : [];
   if (arrived && !events.some((e) => e.text === arrived)) events.push({ t: Date.now(), text: arrived });
+  // Same machine tested again the same day: this report replaces the earlier one, and the
+  // earlier test stays in its timeline
+  const day = (r) => new Date(r.startedAt || r.finishedAt || r.savedAt || 0).toDateString();
+  const same = (r) => r.id !== rec.id && r.device === rec.device && day(r) === day(rec) && ((rec.serial && r.serial === rec.serial) || (rec.imei && r.imei === rec.imei));
+  if (rec.serial || rec.imei) {
+    for (const old of link.listResults(resultsFolder()).filter(same)) {
+      events = [...(old.events || []).map((e) => ({ ...e, text: /\(earlier test\)$/.test(e.text) ? e.text : `${e.text} (earlier test)` })), { t: rec.startedAt || Date.now(), text: `Tested again (earlier result: ${old.verdict || '?'})` }, ...events];
+      link.removeResult(resultsFolder(), old.id);
+      if (old.pdf && path.dirname(path.resolve(old.pdf)) === path.resolve(path.join(dataFolder(), 'reports'))) { try { fs.unlinkSync(old.pdf); } catch { /* gone */ } }
+    }
+    events.sort((a, b) => a.t - b.t);
+  }
   const out = { ...rec, events };
   if (rec.pdfHtml) {
     // Only the latest version gets made if several arrive close together (grade changed, etc.)

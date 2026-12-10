@@ -165,6 +165,13 @@ export const bridge = {
     return { ok: true, enrolledDep: false, mdm: false, profiles: [], depConfig: false, org: null, showChecked: true, showNote: null };
   },
   // Full PDF report. Old app copies can't make PDFs: the preview opens it in a new tab instead.
+  // The tester pressed SAVE (text + PDF + battery report, replacing earlier copies for this machine today)
+  async saveFinal(opts) {
+    if (hasShell && window.pts.saveFinal) return window.pts.saveFinal(opts);
+    if (hasShell) { const r = await window.pts.saveReport(opts.name, opts.text, null); if (window.pts.savePdf && opts.html) { const p = await window.pts.savePdf(opts.name, opts.html); return { ...r, pdf: p && p.ok ? p.file : null }; } return r; }
+    await new Promise((r) => setTimeout(r, 500));
+    return { ok: true, file: `E:\\PassTheSpecs\\reports\\${opts.name}.txt`, pdf: `E:\\PassTheSpecs\\reports\\${opts.name}.pdf` };
+  },
   get hasPdf() { return !hasShell || !!window.pts.savePdf; },
   async savePdf(name, html) {
     if (hasShell) return window.pts.savePdf ? window.pts.savePdf(name, html) : { ok: false, error: 'Needs the newest app' };
@@ -294,6 +301,10 @@ export const bridge = {
     if (!/[?&]phone/.test(q)) return [];
     if (/allow/.test(q)) return [{ serial: 'R5CW30GSGNV', state: 'unauthorized', usbModel: 'SM S911B', details: null }];
     const iphone = { serial: 'iphone-k2j9x0aa', state: 'device', kind: 'ios', online: true, opened: true, details: { ok: true, brand: 'Apple', name: 'iPhone 14 Pro / 15 / 15 Pro / 16', model: 'iPhone 14 Pro / 15 / 15 Pro / 16', guess: true, ios: '18.6', storage: '', imei: '', hwSerial: 'iphone-k2j9x0aa', locks: [], features: {}, battery: null } };
+    if (/iphoneusb/.test(q)) {
+      if (/trust/.test(q)) return [{ serial: 'iphone-00008110001e2d', state: 'unauthorized', kind: 'ios', usb: true, trust: 'trust', usbModel: 'iPhone', details: null }];
+      return [{ serial: 'iphone-00008110001e2d', state: 'device', kind: 'ios', usb: true, online: true, opened: /opened/.test(q), details: { ok: true, usb: true, brand: 'Apple', name: 'iPhone 13', model: 'iPhone14,5 · MLPF3B/A', ios: '18.6', storage: '128GB', imei: '356789101234567', hwSerial: 'F2LXK0QZPLJN', findMy: true, battery: { level: 64, cycles: 412, healthPct: 86, health: 'Good' }, locks: [{ id: 'findmy', title: 'Find My is on (Activation Lock)' }], features: { face: true } } }];
+    }
     if (/iphone/.test(q) && !/two/.test(q)) return [iphone];
     const android = { serial: 'R5CW30GSGNV', state: 'device', usbModel: 'SM S911B', opened: true, kind: 'android', online: true, details: MOCK_PHONE };
     return /two/.test(q) ? [android, iphone] : [android];

@@ -54,6 +54,10 @@ function saveResult(dir, record) {
   return rec;
 }
 
+function removeResult(dir, id) {
+  try { fs.unlinkSync(path.join(dir, safeId(id) + '.json')); return true; } catch { return false; }
+}
+
 function listResults(dir) {
   try {
     return fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => {
@@ -325,4 +329,4 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
   return { status: () => ({ status, hub }), useCode, send, stop: () => { clearInterval(timer); udp.close(); if (ch) ch.stop(); } };
 }
 
-module.exports = { stickRoots, startHub, startMachine, importFromSticks, saveResult, listResults, hubCode, PORT };
+module.exports = { removeResult, stickRoots, startHub, startMachine, importFromSticks, saveResult, listResults, hubCode, PORT };

@@ -10,5 +10,6 @@ $b = Get-CimInstance Win32_Battery | Select-Object -First 1
   full = $(if ($f) { [int64]$f.FullChargedCapacity } else { $null })
   rate = $(if ($s) { [int64]$s.DischargeRate } else { $null })
   percent = $(if ($b) { [int]$b.EstimatedChargeRemaining } else { $null })
+  minutesLeft = $(if ($b -and $b.EstimatedRunTime -and $b.EstimatedRunTime -lt 71582788) { [int]$b.EstimatedRunTime } else { $null })
   unit = 'mWh'
 } | ConvertTo-Json -Compress

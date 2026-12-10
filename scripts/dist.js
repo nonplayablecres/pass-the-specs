@@ -24,7 +24,7 @@ const config = {
   portable: { artifactName: `${file}.exe` },
   win: { ...base.win, target: ['portable', 'dir'] },
   // Only the hub carries the phone tools (Android platform-tools), when they've been fetched
-  extraResources: hub ? [{ from: 'vendor/phone', to: 'phone', filter: ['**/*'] }] : []
+  extraResources: hub ? [{ from: 'vendor/phone', to: 'phone', filter: ['**/*'] }, ...(require('fs').existsSync(require('path').join(__dirname, '..', 'vendor', 'iphone')) ? [{ from: 'vendor/iphone', to: 'iphone', filter: ['**/*'] }] : [])] : []
 };
 
 const targets = platform === 'mac'

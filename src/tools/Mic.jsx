@@ -20,6 +20,9 @@ export default function Mic({ report }) {
   const [input, setInput] = useState('');
   const inputs = useDevices('audioinput');
   const streamRef = useRef(null);
+  const dbRef = useRef(-90); // the level right now, in dB
+  const [ready, setReady] = useState(0);
+  const [auto, setAuto] = useState(null); // null | 'saying' | { heard }
 
   // Something plugged in while this is open (a headset in the jack, a USB mic):
   // switch to it straight away, so the test isn't still listening to the built-in mic.
@@ -62,6 +65,7 @@ export default function Mic({ report }) {
         for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
         const rms = Math.sqrt(sum / data.length);
         setLevel(Math.min(1, rms * 6));
+        dbRef.current = toDb(rms);
         // Quiet level = the quietest moments over the last ~4 seconds
         history.push(toDb(rms));
         if (history.length > 240) history.shift();
@@ -72,6 +76,7 @@ export default function Mic({ report }) {
         raf = requestAnimationFrame(tick);
       };
       tick();
+      setReady((n) => n + 1);
     }).catch((err) => { if (!stopped) setError(err.message === 'missing' ? 'No microphone found. Plug it in and press Try again.' : accessHelp('microphone')); });
     return () => {
       stopped = true;
@@ -81,6 +86,47 @@ export default function Mic({ report }) {
       streamRef.current = null;
     };
   }, [attempt, input]);
+
+  // By itself, a second after the step opens: the laptop says "Microphone test, one, two, three"
+  // through its speakers while it records, then plays the recording back. Heard clearly = PASS.
+  // (A headset plays it in the ears, so the mic can't hear it: then the tester speaks instead.)
+  const runAuto = async () => {
+    if (!streamRef.current || !window.speechSynthesis || !window.MediaRecorder) return;
+    setAuto('saying');
+    // Background level over half a second first
+    const bg = [];
+    for (let i = 0; i < 10; i++) { bg.push(dbRef.current); await new Promise((r) => setTimeout(r, 50)); }
+    const base = bg.sort((a, b) => a - b)[5];
+    const rec = new MediaRecorder(streamRef.current);
+    const chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    let peak = -90;
+    const watch = setInterval(() => { peak = Math.max(peak, dbRef.current); }, 40);
+    rec.start();
+    await new Promise((resolve) => {
+      const u = new SpeechSynthesisUtterance('Microphone test. One, two, three.');
+      u.rate = 1; u.volume = 1;
+      const done = () => setTimeout(resolve, 400);
+      u.onend = done; u.onerror = done;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      setTimeout(resolve, 6000);
+    });
+    clearInterval(watch);
+    await new Promise((r) => { rec.onstop = r; rec.stop(); });
+    const heard = peak > -50 && peak - base > 15;
+    setAuto({ heard });
+    if (heard && report) report('pass', 'Heard the spoken test phrase clearly (auto)');
+    const a = new Audio(URL.createObjectURL(new Blob(chunks)));
+    setState('playing');
+    a.onended = () => setState('idle');
+    a.play().catch(() => setState('idle'));
+  };
+  useEffect(() => {
+    if (!ready) return undefined;
+    const t = setTimeout(runAuto, 1000);
+    return () => { clearTimeout(t); if (window.speechSynthesis) window.speechSynthesis.cancel(); };
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const record = () => {
     if (!streamRef.current) return;
@@ -114,11 +160,19 @@ export default function Mic({ report }) {
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {picker}
       {switched && <div className="hint">✓ Switched to <b>{switched}</b> (just plugged in).</div>}
+      {auto && (
+        <div className={auto === 'saying' ? 'hint' : auto.heard ? 'hint ok' : 'warn'} role="status">
+          {auto === 'saying' ? '🔊 Saying “Microphone test, one, two, three” and recording…'
+            : auto.heard ? '✓ Heard it clearly. Listen to the playback for crackle or muffling.'
+              : 'Didn’t hear the spoken phrase (a headset plays it in the ears). Press Record and say something yourself.'}
+        </div>
+      )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
         <div className="meter" role="img" aria-label={`Microphone level ${Math.round(level * 100)}%`}>
           {Array.from({ length: 20 }, (_, i) => <span key={i} className={i < lit ? (i < 14 ? 'g' : i < 17 ? 'y' : 'r') : ''} />)}
         </div>
-        <button type="button" className="btn" onClick={record} disabled={state !== 'idle'}>
+        <button type="button" className="btn" onClick={runAuto} disabled={state !== 'idle' || auto === 'saying'}>↻ SAY IT AGAIN</button>
+        <button type="button" className="btn" onClick={record} disabled={state !== 'idle' || auto === 'saying'}>
           {state === 'recording' ? '● Recording…' : state === 'playing' ? '▶ Playing back' : '● Record 3 sec + play back'}
         </button>
         <span className={'quiet ' + quietCls} title="How loud it is when nobody is talking. Lower is better.">

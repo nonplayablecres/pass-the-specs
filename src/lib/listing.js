@@ -68,6 +68,8 @@ export async function findListing(info, deviceType, opts = {}) {
     if (p.storageGB && target.storageGB && Math.abs(p.storageGB - target.storageGB) / p.storageGB > 0.1) diffs.push(`${storageLabel(p.storageGB)} ${p.storageType || ''}`.trim());
     const gpuOk = target.gpu ? !!p.gpu && norm(target.gpu).includes(norm(p.gpu)) : !p.gpu;
     if (!gpuOk) diffs.push(p.gpu || 'no graphics card');
+    // Apple silicon comes in versions with different GPU core counts (e.g. M1 Air 7-core / 8-core): CeX lists them separately
+    if (info.gpuCores && p.gpuCores && p.gpuCores !== info.gpuCores) diffs.push(`${p.gpuCores}-core GPU`);
     // Colour (Macs): only the colour picked on the start screen is an exact match
     if (opts.colour && p.colour && !sameColour(p.colour, opts.colour)) diffs.push(colourName(p.colour));
 
@@ -77,6 +79,17 @@ export async function findListing(info, deviceType, opts = {}) {
 
   const byGrade = (a, b) => String(a.grade).localeCompare(String(b.grade));
   exact.sort(byGrade);
+  // One row per grade: CeX keeps some old duplicate listings it no longer buys (cash £0).
+  // Keep the one CeX is buying; if two are still both live, keep the one with the better cash price.
+  const buys = (h) => Number(h.cash) > 0 || Number(h.exchange) > 0;
+  const perGrade = new Map();
+  for (const h of exact) {
+    const was = perGrade.get(h.grade);
+    if (!was || (buys(h) && !buys(was)) || (buys(h) === buys(was) && Number(h.cash || 0) > Number(was.cash || 0))) perGrade.set(h.grade, h);
+  }
+  const oneEach = exact.filter((h) => perGrade.get(h.grade) === h || h.grade === '?');
+  exact.length = 0;
+  exact.push(...oneEach);
   // One row per different spec for the "close" list
   const seen = new Set();
   const nearUnique = near.filter((n) => { const k = n.diffs.join('|'); if (seen.has(k)) return false; seen.add(k); return true; });

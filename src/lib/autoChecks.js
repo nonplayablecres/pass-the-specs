@@ -48,6 +48,8 @@ export function parseListing(text) {
     storageType: sto ? sto[3].toUpperCase() : null,
     cpu: cpu ? cpu[1] : null,
     gpu: gpu ? gpu[1] : null,
+    // Apple silicon: "M1 (8-CPU 7-GPU)" or the older "8 Core GPU" style
+    gpuCores: (() => { const m = t.match(/(\d{1,2})\s*-?\s*(?:core\s*)?GPU\b/i); return m ? Number(m[1]) : null; })(),
     grade,
     colour
   };

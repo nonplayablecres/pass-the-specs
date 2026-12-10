@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('pts', {
   saveReport: (name, text, replaces) => ipcRenderer.invoke('pts:save-report', { name, text, replaces }),
   macProfiles: () => ipcRenderer.invoke('pts:mac-profiles'),
   savePdf: (name, html) => ipcRenderer.invoke('pts:save-pdf', { name, html }),
+  saveFinal: (opts) => ipcRenderer.invoke('pts:save-final', opts),
   openReport: (file) => ipcRenderer.invoke('pts:open-report', file),
   batteryNow: () => ipcRenderer.invoke('pts:battery-now'),
   refocus: () => ipcRenderer.invoke('pts:refocus'),

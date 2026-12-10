@@ -6,12 +6,16 @@ import { Mark } from './HubPanel.jsx';
 // re-checked over USB; USB debugging can be turned off from here (the last thing, as the hub loses
 // the phone straight after); the factory reset is done on the phone after the label is printed.
 export default function PhoneBeforeSale({ phone }) {
-  if (phone && phone.kind === 'ios') return <IphoneBeforeSale />;
+  if (phone && phone.kind === 'ios') return <IphoneBeforeSale phone={phone} />;
   return <AndroidBeforeSale phone={phone} />;
 }
 
 // iPhone: none of this can be read from a web page, so it's a checklist to tick off by hand
-function IphoneBeforeSale() {
+function IphoneBeforeSale({ phone }) {
+  const usb = !!(phone && phone.details && phone.details.usb && phone.usb);
+  const [findMy, setFindMy] = useState(phone && phone.details ? phone.details.findMy : null);
+  const [checking, setChecking] = useState(false);
+  const recheck = async () => { setChecking(true); const r = await bridge.phoneAction(phone.serial, 'locks'); if (r && r.details) setFindMy(r.details.findMy); setChecking(false); };
   const items = [
     ['find', 'Find My turned off', 'Settings › your name › Find My › off. Otherwise Activation Lock stops the next owner.'],
     ['acc', 'Signed out of the Apple Account', 'Settings › your name › Sign Out'],
@@ -22,11 +26,15 @@ function IphoneBeforeSale() {
   return (
     <div className="sale-panel">
       <span className="side-label" style={{ paddingTop: 0, color: '#f59e0b' }}>BEFORE IT’S SOLD · TICK EACH ONE</span>
-      {items.map(([id, text, sub]) => (
+      {usb && findMy != null && (
+        <div className="sale-row"><Mark st={findMy ? 'fail' : 'pass'} size={20} /><span className="name">Find My {findMy ? 'still on' : 'off'} (read over USB)</span><span className={'sub sub-' + (findMy ? 'fail' : 'pass')}>{findMy ? 'they turn it off on the phone' : 're-checked'}</span></div>
+      )}
+      {items.filter(([id]) => !(usb && findMy != null && id === 'find')).map(([id, text, sub]) => (
         <button key={id} type="button" className="sale-row sale-tick" aria-pressed={!!ticked[id]} onClick={() => setTicked((t) => ({ ...t, [id]: !t[id] }))}>
           <Mark st={ticked[id] ? 'pass' : 'warn'} size={20} /><span className="name">{text}</span><span className={'sub sub-' + (ticked[id] ? 'pass' : 'warn')}>{ticked[id] ? 'done' : sub}</span>
         </button>
       ))}
+      {usb && <div className="tool-row"><button type="button" className="btn" disabled={checking} onClick={recheck}>{checking ? 'CHECKING…' : '↻ RE-CHECK FIND MY'}</button></div>}
     </div>
   );
 }

@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 
 const WEB_PORT = 47802;
+const iphone = require('./iphone');
 
 // ---- adb ------------------------------------------------------------------------
 
@@ -176,7 +177,7 @@ async function readDetails(serial) {
 function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false), log = () => {} }) {
   const phones = new Map(); // serial -> { serial, state, details, step, buttons:Set, listeners:Set<res> } (+ remote: iPhone)
   const listChanged = () => emit('pts:phones', [...phones.values()].map(publicPhone));
-  const publicPhone = (p) => ({ serial: p.serial, state: p.state, usbModel: p.usbModel, details: p.details || null, opened: !!p.opened, kind: p.remote ? 'ios' : 'android', online: p.remote ? Date.now() - p.seen < 90000 : true });
+  const publicPhone = (p) => ({ serial: p.serial, state: p.state, usbModel: p.usbModel, details: p.details || null, opened: !!p.opened, kind: p.remote ? 'ios' : 'android', usb: !!p.usb, online: p.remote ? !!p.usb || Date.now() - (p.seen || 0) < 90000 : true, trust: p.trust || '' });
 
   // A photo or answer from a phone's page (USB page or iPhone over the internet)
   function fromPage(serial, body) {
@@ -192,14 +193,21 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
   }
 
   // iPhones over the internet
+  const aliases = new Map(); // page id -> the USB iPhone it belongs to (general QR scanned instead of that phone's own)
   function fromRelay(msg) {
-    const id = String(msg.id || '').replace(/[^\w-]/g, '').slice(0, 40);
-    if (!id || !/^iphone-/.test(id)) return;
+    const pageId = String(msg.id || '').replace(/[^\w-]/g, '').slice(0, 48);
+    if (!pageId || !/^iphone-/.test(pageId)) return;
+    let id = aliases.get(pageId) || pageId;
+    if (msg.t === 'phone-hello' && !phones.has(id)) {
+      const waiting = [...phones.values()].filter((x) => x.usb && !x.opened && x.state === 'device');
+      if (waiting.length === 1) { id = waiting[0].serial; aliases.set(pageId, id); waiting[0].pageId = pageId; }
+    }
     if (msg.t === 'phone-hello') {
       const p = phones.get(id) || { serial: id, listeners: new Set(), buttons: new Set(), remote: true };
       const fresh = !phones.has(id);
       Object.assign(p, { state: 'device', peer: msg.from, seen: Date.now(), opened: true });
-      p.details = { ...(msg.details || {}), ...(p.edited || {}), ok: true, serial: id, hwSerial: (p.edited && p.edited.hwSerial) || id, locks: [], features: (msg.details && msg.details.features) || {} };
+      // Plugged in too? The details read over USB are exact: keep those, only add what the page knows
+      p.details = p.usbDetails ? { ...p.usbDetails, ios: p.usbDetails.ios || (msg.details && msg.details.ios) } : { ...(msg.details || {}), ...(p.edited || {}), ok: true, serial: id, hwSerial: (p.edited && p.edited.hwSerial) || id, locks: [], features: (msg.details && msg.details.features) || {} };
       phones.set(id, p);
       listChanged();
       tell(id, { type: 'hello', details: p.details, step: p.step || null });
@@ -215,7 +223,7 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
   // iPhones that went quiet for 20 minutes are dropped (their answers are kept, like an unplugged phone)
   setInterval(() => {
     for (const [id, p] of phones) {
-      if (p.remote && Date.now() - p.seen > 20 * 60 * 1000) { phones.delete(id); emit('pts:phone-gone', { serial: id }); listChanged(); }
+      if (p.remote && !p.usb && Date.now() - (p.seen || 0) > 20 * 60 * 1000) { phones.delete(id); emit('pts:phone-gone', { serial: id }); listChanged(); }
     }
   }, 60000);
 
@@ -252,6 +260,51 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
   }
   poll();
   const timer = setInterval(poll, 2000);
+
+  // ---- iPhones on USB (exact details; the test page opens from the QR code) ----
+  let iphoneState = { tools: iphone.haveTools(), driver: null };
+  let iphoneBusy = false;
+  async function pollIphones() {
+    if (iphoneBusy) return;
+    iphoneBusy = true;
+    try {
+      const l = await iphone.list();
+      iphoneState = { tools: l.tools, driver: l.driver };
+      const seen = new Set();
+      for (const udid of l.udids) {
+        const id = iphone.idFor(udid);
+        seen.add(id);
+        const p = phones.get(id) || { serial: id, listeners: new Set(), buttons: new Set(), remote: true, seen: 0 };
+        const fresh = !phones.has(id);
+        p.udid = udid; p.usb = true;
+        phones.set(id, p);
+        if (!p.usbDetails) {
+          const t = await iphone.trust(udid);
+          if (t !== 'paired') {
+            if (p.state !== 'unauthorized' || p.trust !== t || fresh) { p.state = 'unauthorized'; p.trust = t; p.usbModel = 'iPhone'; listChanged(); }
+            continue;
+          }
+          const d = await iphone.read(udid);
+          if (d) {
+            p.usbDetails = { ...d, serial: id };
+            p.details = { ...p.usbDetails, ios: d.ios || (p.details && p.details.ios) };
+            p.state = 'device'; p.trust = '';
+            listChanged();
+          }
+        } else if (fresh) listChanged();
+      }
+      // Unplugged: forgotten unless its test page is still linked over the internet
+      for (const [id, p] of phones) {
+        if (p.usb && !seen.has(id)) {
+          p.usb = false;
+          if (!p.opened) { phones.delete(id); emit('pts:phone-gone', { serial: id }); }
+          listChanged();
+        }
+      }
+    } catch (e) { log('iphone', e.message); }
+    iphoneBusy = false;
+  }
+  if (process.platform === 'win32' || iphone.haveTools()) { pollIphones(); setInterval(pollIphones, 2500); }
 
   // ---- The test page the phone shows ----
   const web = http.createServer(async (req, res) => {
@@ -293,7 +346,7 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
   const tell = (serial, msg) => {
     const p = phones.get(serial);
     if (!p) return false;
-    if (p.remote) { relaySend({ t: 'phone', to: p.peer, id: serial, msg }, { keep: false }); return true; }
+    if (p.remote) { relaySend({ t: 'phone', to: p.peer, id: p.pageId || serial, msg }, { keep: false }); return true; }
     for (const res of p.listeners) res.write(`data: ${JSON.stringify(msg)}\n\n`);
     return p.listeners.size > 0;
   };
@@ -330,7 +383,10 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
         case 'goto': p.step = arg; tell(serial, { type: 'goto', step: arg }); return { ok: true };
         case 'answer': tell(serial, { type: 'answered', step: arg }); return { ok: true };
         case 'tell': tell(serial, arg); return { ok: true };
-        case 'details': case 'locks': return { ok: true, details: p.details };
+        case 'details': case 'locks': {
+          if (p.usb && p.udid) { const d = await iphone.read(p.udid); if (d) { p.usbDetails = { ...d, serial: serial }; p.details = { ...p.usbDetails }; listChanged(); } }
+          return { ok: true, details: p.details };
+        }
         case 'edit': p.edited = { ...(p.edited || {}), ...(arg || {}) }; p.details = { ...p.details, ...p.edited }; listChanged(); return { ok: true, details: p.details };
         case 'forget': phones.delete(serial); emit('pts:phone-gone', { serial }); listChanged(); return { ok: true };
         case 'open': case 'back': case 'hangup': case 'call': case 'fingerprint': case 'devOff': return { ok: true };
@@ -389,7 +445,7 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
     }
   }
 
-  return { list: () => [...phones.values()].map(publicPhone), action, fromRelay, stop: () => { clearInterval(timer); web.close(); for (const p of phones.values()) stopButtons(p); } };
+  return { list: () => [...phones.values()].map(publicPhone), action, fromRelay, iphoneStatus: () => iphoneState, stop: () => { clearInterval(timer); web.close(); for (const p of phones.values()) stopButtons(p); } };
 }
 
 function readJson(req, limit = 12 * 1024 * 1024) {

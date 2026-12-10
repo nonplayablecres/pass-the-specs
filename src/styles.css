@@ -962,3 +962,9 @@ button.badge.on { background: var(--red); }
 .link-code input::placeholder { font-family: var(--font); font-size: 14px; letter-spacing: 2px; color: var(--dim); }
 .link-code .btn { width: 100%; }
 .dot { border-radius: 50%; }
+.btn.saved { background: linear-gradient(180deg, rgba(34, 197, 94, 0.16), rgba(34, 197, 94, 0.08)); border-color: rgba(34, 197, 94, 0.6); color: var(--green-text); }
+.btn.saved:hover:not(:disabled) { background: linear-gradient(180deg, rgba(34, 197, 94, 0.22), rgba(34, 197, 94, 0.12)); border-color: var(--green-text); }
+.drive-live { display: flex; flex-direction: column; gap: 8px; }
+.bar.busy { position: relative; overflow: hidden; }
+.bar.busy > div { position: absolute; left: 0; top: 0; bottom: 0; animation: bar-busy 1.2s ease-in-out infinite; }
+@keyframes bar-busy { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }

@@ -288,27 +288,28 @@ export default function App() {
     bridge.linkSend('progress', { id: testId, machine: machineTitle, device, tester, step: answered, total: manualItems.length, current: next ? next.title : '', done: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, testId, screen, answered]);
-  // The finished report: to the hub (laptop app), or into this hub's own results.
-  // Sent again if anything changes on the result page (grade, test order), so the hub always has the latest.
+  // The finished report: only when the tester presses SAVE (+ SEND TO HUB) on the result page.
+  // Laptop app: to the hub, or onto the USB stick if the hub can't be reached. Hub: into its own Reports.
+  // Saving again updates the same report; the hub replaces an earlier test of the same machine that day.
   const verdict = rows.some((r) => r.status === 'fail') ? 'FAIL' : rows.some((r) => !r.status) ? 'NOT DONE' : 'PASS';
-  useEffect(() => {
-    if (screen !== 'result' || !testId || !reportText) return undefined;
-    const t = setTimeout(() => {
-      const fileName = `${new Date(startedAt).toISOString().slice(0, 10)} ${new Date(startedAt).toTimeString().slice(0, 5).replace(':', '')} ${machineTitle || (dev ? dev.name : 'device')}${testOrder ? ' ' + testOrder : ''}`;
-      bridge.linkSend('report', {
-        id: testId, device, title: title || machineTitle, name: machineTitle, verdict, tester: reportData.tester || tester, testOrder, boxId,
-        grade: reportData.grade || '', sell: reportData.sell, cash: reportData.cash, listing: reportData.listing || '', fileName, pdfHtml: reportData.pdfHtml || '',
-        checks: rows.map((r) => ({ id: r.id, title: r.title, status: r.status, detail: r.detail || '', auto: !!r.auto, note: r.note || '' })),
-        events: [...events, ...(kind === 'machine' ? [{ t: Date.now(), text: link && link.status === 'linked' ? 'Sent to the hub' : 'Saved to the USB stick for the hub' }] : [])]
-          .filter((e, i, all) => all.findIndex((x) => x.text === e.text) === i),
-        serial: isComputer && scan.info ? scan.info.serial || '' : device === 'phone' && phoneDetails ? phoneDetails.hwSerial : '', imei: device === 'phone' && phoneDetails ? phoneDetails.imei || '' : '',
-        startedAt, finishedAt, text: reportText,
-        counts: { pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length, na: rows.filter((r) => r.status === 'na').length }
-      }).then(setSent);
-    }, 1200);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, testId, reportText, boxId, testOrder, verdict, reportData, events]);
+  const sendReport = async (extra = {}) => {
+    if (!testId) return { ok: false };
+    const fileName = `${new Date(startedAt).toISOString().slice(0, 10)} ${new Date(startedAt).toTimeString().slice(0, 5).replace(':', '')} ${machineTitle || (dev ? dev.name : 'device')}${testOrder ? ' ' + testOrder : ''}`;
+    const savedEv = { t: Date.now(), text: extra.again ? 'Report updated' : 'Report saved' };
+    const res = await bridge.linkSend('report', {
+      id: testId, device, title: title || machineTitle, name: machineTitle, verdict, tester: reportData.tester || tester, testOrder, boxId,
+      grade: reportData.grade || '', sell: reportData.sell, cash: reportData.cash, listing: reportData.listing || '', fileName, pdfHtml: reportData.pdfHtml || '',
+      checks: rows.map((r) => ({ id: r.id, title: r.title, status: r.status, detail: r.detail || '', auto: !!r.auto, note: r.note || '' })),
+      events: [...events, savedEv, ...(kind === 'machine' ? [{ t: Date.now(), text: link && link.status === 'linked' ? 'Sent to the hub' : 'Saved to the USB stick for the hub' }] : [])]
+        .filter((e, i, all) => all.findIndex((x) => x.text === e.text) === i),
+      serial: isComputer && scan.info ? scan.info.serial || '' : device === 'phone' && phoneDetails ? phoneDetails.hwSerial : '', imei: device === 'phone' && phoneDetails ? phoneDetails.imei || '' : '',
+      startedAt, finishedAt, text: reportText,
+      counts: { pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length, na: rows.filter((r) => r.status === 'na').length }
+    });
+    addEvent(savedEv.text);
+    setSent(res);
+    return res;
+  };
   useEffect(() => { setSent(null); }, [testId]);
   useEffect(() => { if (screen === 'result' && reportData.grade) addEvent(`Grade ${reportData.grade} picked`); }, [reportData.grade]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (resetAt) addEvent('Factory reset started'); }, [resetAt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -393,6 +394,8 @@ export default function App() {
           resetAt={resetAt}
           reportName={`${new Date(startedAt || Date.now()).toISOString().slice(0, 10)} ${new Date(startedAt || Date.now()).toTimeString().slice(0, 5).replace(':', '')} ${machineTitle || (dev ? dev.name : 'device')}${testOrder ? ' ' + testOrder : ''}`}
           onReportData={setReportData}
+          onSend={sendReport}
+          saveKey={`${(isComputer && scan.info && scan.info.serial) || (device === 'phone' && phoneDetails && (phoneDetails.imei || phoneDetails.hwSerial)) || testId} ${new Date(startedAt || Date.now()).toDateString()}`}
           onEvent={addEvent}
           onReportText={setReportText}
           extra={device === 'phone' ? <PhoneBeforeSale phone={phoneSel} /> : null}

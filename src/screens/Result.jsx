@@ -4,6 +4,7 @@ import { Mark } from '../components/HubPanel.jsx';
 import JsBarcode from 'jsbarcode';
 import { formatTime } from '../components/Header.jsx';
 import { bridge } from '../lib/bridge.js';
+import { askConfirm } from '../components/Confirm.jsx';
 import Battery from '../components/Battery.jsx';
 import Checklist from '../components/Checklist.jsx';
 import { WordStamp } from '../components/Logo.jsx';
@@ -73,10 +74,15 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
 }
 
 // rows: every check with { id, title, status, detail, note, auto }
-export default function Result({ kind, sent, link, extra, onReportData, onEvent, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
+const SAVED = new Map();
+
+export default function Result({ kind, sent, link, onSend, saveKey, extra, onReportData, onEvent, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
   const [copied, setCopied] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const [saved, setSaved] = useState(null);
+  // What was saved (kept if you go back to the checks and return, so it doesn't look unsaved)
+  const memoKey = `${saveKey}|${startedAt}`;
+  const [saved, setSavedState] = useState(() => SAVED.get(memoKey) || null);
+  const setSaved = (v) => { SAVED.set(memoKey, v); setSavedState(v); };
   // Only one listing matches: use its box ID straight away (still changeable)
   const autoPicked = useRef(false);
   useEffect(() => {
@@ -84,17 +90,11 @@ export default function Result({ kind, sent, link, extra, onReportData, onEvent,
     autoPicked.current = true;
     setBoxId(lookup.exact[0].boxId);
   }, [lookup]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lastFile = useRef(null);
   // Tester name: remembered on this computer so it's only typed once per shift
   const [tester, setTester] = useState(() => { try { return localStorage.getItem('pts-tester') || ''; } catch { return ''; } });
   const changeTester = (v) => { setTester(v); try { localStorage.setItem('pts-tester', v); } catch { /* not saved */ } };
   const [battReport, setBattReport] = useState(null);
 
-  // Save Windows' full battery report next to the test report (once per test)
-  useEffect(() => {
-    if (!bridge.inShell || !battery || !battery.present) return;
-    bridge.batteryReport(reportName).then((res) => { if (res && res.ok) setBattReport(res.file); });
-  }, [battery, reportName]);
   const fails = rows.filter((r) => r.status === 'fail');
   const passes = rows.filter((r) => r.status === 'pass');
   const nas = rows.filter((r) => r.status === 'na');
@@ -125,38 +125,52 @@ export default function Result({ kind, sent, link, extra, onReportData, onEvent,
     resetAt ? `Factory reset started ${new Date(resetAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : null
   ].filter(Boolean).join('\n');
 
-  // Keep a copy of the report on the USB stick (reports folder), updated as things change
+  // Nothing is saved until SAVE is pressed. The report's details are kept ready for it.
   useEffect(() => {
     if (onReportText) onReportText(text);
     if (onReportData) onReportData({ pdfHtml: buildHtml(), tester: tester.trim(), grade: chosen ? chosen.grade : '', sell: chosen ? chosen.sell : null, cash: chosen ? chosen.cash : null, listing: chosen ? chosen.boxName : '' });
-    if (!bridge.inShell) return undefined;
-    // One file per test: if the name changes (test order typed in), the old file is replaced
-    const t = setTimeout(async () => {
-      const res = await bridge.saveReport(reportName, text, lastFile.current);
-      if (res && res.ok) lastFile.current = res.file;
-      setSaved(res);
-    }, 800);
-    return () => clearTimeout(t);
   }, [text, reportName, onReportText, tester, boxId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // SAVE (+ SEND TO HUB): laptop app saves text + PDF (+ battery report) next to the app and sends
+  // it to the hub; the hub saves it into Reports. Pressing it again updates the same report.
+  const signature = [text, boxId, tester.trim(), testOrder].join('|');
+  const [saving, setSaving] = useState(false);
+  const dirty = !!(saved && saved.signature !== signature);
+  const save = async () => {
+    if (saving) return saved;
+    setSaving(true);
+    let local = null;
+    if (kind !== 'hub' && bridge.inShell) {
+      local = await bridge.saveFinal({ key: saveKey, name: reportName, text, html: buildHtml(), battery: !!(battery && battery.present) });
+      if (local && local.battery) setBattReport(local.battery);
+    } else if (!bridge.inShell) {
+      local = await bridge.saveFinal({ key: saveKey, name: reportName, text, html: '' });
+    }
+    // Let the report data (grade, PDF layout) reach the app before it's sent
+    await new Promise((r) => setTimeout(r, 50));
+    const res = onSend ? await onSend({ again: !!saved }) : null;
+    const out = { signature, at: Date.now(), local, sent: res };
+    setSaved(out);
+    setSaving(false);
+    return out;
+  };
+
   // Full PDF report (same layout as the store's device reports), saved next to the text one
-  const [pdf, setPdf] = useState(null); // null | 'saving' | { ok, file, error }
   const buildHtml = () => reportHtml({
       info: info || { serial }, rows, title, deviceName, deviceType, testOrder, boxId, colour,
       listing: chosen ? chosen.boxName : '', tester: tester.trim(), grade: chosen ? chosen.grade : '', sell: chosen ? chosen.sell : null,
       notes: notes.map((r) => `${r.title}: ${r.note}`).join(' · '), version, finishedAt, elapsedText: formatTime(elapsed),
       session: sessionId(serial, startedAt), fileName: reportName
     });
-  const makePdf = async () => {
-    setPdf('saving');
-    const html = buildHtml();
-    const res = await bridge.savePdf(reportName, html);
-    if (res && res.ok && onEvent) onEvent('PDF report saved');
-    setPdf(res);
-    return res;
+
+  const next = async () => {
+    if (!saved || dirty) {
+      const yes = await askConfirm(saved ? 'You changed the report after saving it. Save the changes before the next test?' : 'This report isn’t saved yet. Save it before the next test?', { ok: saved ? 'SAVE CHANGES + NEXT' : 'SAVE + NEXT', cancel: 'GO BACK' });
+      if (!yes) return;
+      await save();
+    }
+    onNew();
   };
-  useEffect(() => { setPdf(null); }, [text]); // anything changed: the PDF needs saving again
-  const next = async () => { if (bridge.inShell && bridge.hasPdf && !(pdf && pdf.ok)) await makePdf(); onNew(); };
 
   const doCopy = async () => { await copy(text); setCopied(true); setTimeout(() => setCopied(false), 1500); };
 
@@ -188,17 +202,24 @@ export default function Result({ kind, sent, link, extra, onReportData, onEvent,
       <main className="result">
         <section className="result-main">
           {extra}
-          {kind === 'machine' && (
-            <div className={'sent-panel ' + (sent && sent.sent ? 'ok' : sent && sent.waiting ? 'wait' : '')} role="status">
-              <Mark st={sent && sent.sent ? 'pass' : sent && sent.waiting ? 'warn' : 'now'} size={32} />
-              <div className="sent-text">
-                <b>{sent && sent.sent ? 'SENT TO THE HUB' : sent && sent.waiting ? 'SAVED TO THE USB STICK' : 'SENDING TO THE HUB…'}</b>
-                <span>{sent && sent.sent ? `${sent.hub || 'The hub'} has the full report. Safe to factory reset this machine.`
-                  : sent && sent.waiting ? 'The hub wasn’t reachable. Plug the stick into the hub and it picks the report up by itself.'
-                    : 'Keeps itself up to date: change the grade or test order and the hub gets the new version.'}</span>
+          {(() => {
+            const at = saved ? new Date(saved.at).toTimeString().slice(0, 5) : '';
+            const toHub = saved && saved.sent && saved.sent.sent;
+            const onStick = saved && saved.sent && saved.sent.waiting;
+            const st = saving ? 'now' : !saved ? 'todo' : dirty ? 'warn' : kind === 'machine' && !toHub ? 'warn' : 'pass';
+            const head = saving ? 'SAVING…' : !saved ? 'NOT SAVED YET' : dirty ? 'CHANGED SINCE SAVING' : kind !== 'machine' ? `SAVED TO REPORTS · ${at}` : toHub ? `SAVED + SENT TO THE HUB · ${at}` : onStick ? `SAVED TO THE USB STICK · ${at}` : `SAVED · ${at}`;
+            const sub = !saved ? `Pick the grade${setTestOrder ? ', type the test order' : ''}, then press ${kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE REPORT'}.`
+              : dirty ? 'Press SAVE CHANGES to update the same report (it won’t make a second one).'
+                : kind !== 'machine' ? 'It’s in Reports on this PC. Saving again updates it.'
+                  : toHub ? `${saved.sent.hub || 'The hub'} has the full report. Safe to factory reset this machine.`
+                    : onStick ? 'The hub wasn’t reachable. Plug the stick into the hub and it picks the report up by itself.' : 'Saved on this machine.';
+            return (
+              <div className={'sent-panel ' + (st === 'pass' ? 'ok' : st === 'warn' ? 'wait' : '')} role="status">
+                <Mark st={st} size={32} />
+                <div className="sent-text"><b>{head}</b><span>{sub}</span></div>
               </div>
-            </div>
-          )}
+            );
+          })()}
           <Battery battery={battery} size="big" reportFile={battReport} />
           <ListingPanel lookup={lookup} title={title} boxId={boxId} setBoxId={setBoxId} chosen={chosen} />
           {specDiff && (
@@ -267,16 +288,16 @@ export default function Result({ kind, sent, link, extra, onReportData, onEvent,
               <input value={testOrder} onChange={(e) => setTestOrder(e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. ET1011444" />
             </label>
           )}
-          <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={doCopy}>{copied ? 'COPIED ✓' : 'COPY NOTES'}</button>
+          <button type="button" className={'btn ' + (saved && !dirty ? 'saved' : 'primary')} style={{ marginTop: 8 }} onClick={save} disabled={saving}>
+            {saving ? 'SAVING…' : saved && !dirty ? `✓ SAVED ${new Date(saved.at).toTimeString().slice(0, 5)}` : saved ? 'SAVE CHANGES' : kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE REPORT'}
+          </button>
+          <button type="button" className="btn" onClick={doCopy}>{copied ? 'COPIED ✓' : 'COPY NOTES'}</button>
           <button type="button" className="btn" onClick={() => { window.print(); if (onEvent) onEvent(`Label printed${chosen ? ` (grade ${chosen.grade})` : ''}`); }} disabled={!boxId}>PRINT LABEL</button>
-          {bridge.hasPdf && (pdf && pdf.ok && bridge.inShell
-            ? <button type="button" className="btn" onClick={() => bridge.openReport(pdf.file)}>OPEN PDF REPORT ↗</button>
-            : <button type="button" className="btn" onClick={makePdf} disabled={pdf === 'saving'}>{pdf === 'saving' ? 'SAVING PDF…' : 'SAVE PDF REPORT'}</button>)}
-          {pdf && pdf !== 'saving' && <span className="muted" style={{ fontSize: 12, lineHeight: '16px', padding: '4px 0', wordBreak: 'break-all' }}>{pdf.ok ? '✓ PDF saved: ' + pdf.file : '✕ ' + pdf.error}</span>}
-          {saved && saved.ok && <span className="muted" style={{ fontSize: 12, lineHeight: '16px', padding: '4px 0', wordBreak: 'break-all' }}>✓ Report saved automatically: {saved.file}</span>}
+          {saved && saved.local && saved.local.pdf && bridge.inShell && <button type="button" className="btn" onClick={() => bridge.openReport(saved.local.pdf)}>OPEN PDF REPORT ↗</button>}
+          {saved && saved.local && saved.local.ok && <span className="muted" style={{ fontSize: 12, lineHeight: '16px', padding: '4px 0', wordBreak: 'break-all' }}>✓ Saved: {saved.local.pdf || saved.local.file}{saved.local.replaced ? ' (replaced the earlier copy)' : ''}</span>}
           {onReset && (
-            <button type="button" className="btn light" onClick={onReset} disabled={open.length > 0}>
-              {resetAt ? 'RESET STARTED ✓' : 'READY FOR SALE: FACTORY RESET ▶'}
+            <button type="button" className="btn light" onClick={onReset} disabled={open.length > 0 || (kind === 'machine' && (!saved || dirty))} title={kind === 'machine' && (!saved || dirty) ? 'Save the report first' : undefined}>
+              {resetAt ? 'RESET STARTED ✓' : kind === 'machine' && (!saved || dirty) ? 'SAVE FIRST TO RESET' : 'READY FOR SALE: FACTORY RESET ▶'}
             </button>
           )}
           <button type="button" className="btn" onClick={onBack}>← BACK TO CHECKS</button>

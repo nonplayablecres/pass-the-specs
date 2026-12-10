@@ -154,7 +154,7 @@ function Speed({ d, report }) {
   const e = expectedSpeed(d);
   const run = async () => {
     setState({ running: 'speed', progress: null, speed: null });
-    const out = await bridge.driveSpeed({ number: d.number, sizeBytes: d.sizeBytes, volumes: d.volumes, flash: e.flash });
+    const out = await bridge.driveSpeed({ number: d.number, sizeBytes: d.sizeBytes, volumes: d.volumes, flash: e.flash, boot: !!d.boot });
     setState({ running: '', progress: null, speed: { ...out, number: d.number } });
     if (out.ok) {
       const j = judgeSpeed(d, out);
@@ -178,6 +178,14 @@ function Speed({ d, report }) {
           {e.kind}{e.minimum ? ' (minimum speeds)' : e.rated ? ' (rated speeds)' : ' (typical for this type)'}. Takes about 10 seconds. The write test uses a temporary file and deletes it.
         </span>
       </div>
+      {busy && (
+        <div className="drive-live" role="status">
+          <div className={'bar big' + (s.progress && s.progress.done != null ? '' : ' busy')}><div style={{ width: s.progress && s.progress.done != null ? `${Math.round(s.progress.done * 100)}%` : '30%', background: 'var(--red)', transition: 'width 250ms linear' }} /></div>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {!s.progress ? 'Starting…' : s.progress.finishing ? 'Finishing: making sure everything reached the drive…' : s.progress.phase === 'write' ? `Writing a test file${s.progress.mbs ? ` · ${Math.round(s.progress.mbs).toLocaleString('en-GB')} MB/s so far` : ''}` : 'Reading the drive…'}
+          </span>
+        </div>
+      )}
       {e.usb && !e.flash && <div className="warn">Connected by USB, so the adapter limits the speed. Fit it inside a PC to see its real speed.</div>}
       {res && !res.ok && <div className="warn">{res.error}</div>}
       {j && (

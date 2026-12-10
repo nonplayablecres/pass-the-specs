@@ -4,16 +4,18 @@ import QrCode from './QrCode.jsx';
 import { bridge } from '../lib/bridge.js';
 
 // iPhones: scan the QR with the camera, Safari opens the test and links with the hub's code
-function IphoneJoin({ compact }) {
+function IphoneJoin({ compact, serial, title }) {
   const [hub, setHub] = useState(null);
   useEffect(() => { bridge.hubInfo().then(setHub); return bridge.onHubInfo(setHub); }, []);
   if (!hub || !hub.phoneUrl) return null;
+  const noDriver = hub.iphone && hub.iphone.tools && hub.iphone.driver === false;
   return (
     <div className={'iphone-join' + (compact ? ' compact' : '')}>
-      <QrCode text={hub.phoneUrl} size={compact ? 112 : 160} label="QR code for the iPhone test" />
+      <QrCode text={serial ? `${hub.phoneUrl}&s=${serial}` : hub.phoneUrl} size={compact ? 112 : 160} label="QR code for the iPhone test" />
       <div className="phone-wait-text">
-        <b>{compact ? 'Adding an iPhone?' : 'iPhone: scan this with its camera'}</b>
-        <span>Tap the link that pops up: Safari opens the test and links to this hub. Wi-Fi or mobile data, either is fine. Allow the camera and microphone when it asks.</span>
+        <b>{title || (compact ? 'Adding an iPhone?' : 'iPhone: plug it in, then scan this with its camera')}</b>
+        <span>{serial ? 'Tap the link that pops up: Safari opens the test for this iPhone. Allow the camera and microphone when it asks.' : 'Plugged into this PC, the hub reads its exact model, storage, IMEI and battery (tap Trust on the iPhone). Then scan: Safari opens the test. Wi-Fi or mobile data, either is fine.'}</span>
+        {noDriver && !serial && <span className="bad">For the details over USB, install the free “Apple Devices” app from the Microsoft Store on this PC (once). The test still works by QR without it.</span>}
         {!hub.online && <span className="bad">This hub is offline right now, so iPhones can’t link.</span>}
       </div>
     </div>
@@ -40,6 +42,17 @@ export default function PhoneConnect({ phones, phone, error, resume, onResume, o
     );
   }
   if (phone && phone.kind === 'ios' && phone.details) return <IphoneFound phone={phone} model={model} setModel={setModel} resume={resume} onResume={onResume} onFresh={onFresh} />;
+  if (phone && phone.kind === 'ios' && phone.state === 'unauthorized') {
+    return (
+      <div className="phone-wait">
+        <span className="dot wait" />
+        <div className="phone-wait-text">
+          <b>{phone.trust === 'passcode' ? 'Type the iPhone’s passcode' : 'Tap Trust on the iPhone'}</b>
+          <span>{phone.trust === 'passcode' ? 'Unlock it and type the passcode to finish trusting this PC.' : 'It asks “Trust This Computer?”. Unlock it first if nothing shows, tap Trust, then type its passcode.'}</span>
+        </div>
+      </div>
+    );
+  }
   if (phone && phone.state === 'unauthorized') {
     return (
       <div className="phone-wait">
@@ -116,6 +129,7 @@ export default function PhoneConnect({ phones, phone, error, resume, onResume, o
 // An iPhone linked over the internet: Safari can't say the exact model or storage, so the tester picks
 function IphoneFound({ phone, model, setModel, resume, onResume, onFresh }) {
   const d = phone.details;
+  const usb = !!d.usb;
   const options = String(d.name || '').replace(/^iPhone /, '').split(' / ').map((n) => (n.startsWith('iPhone') ? n : 'iPhone ' + n));
   const storage = (String(model || '').match(/\b(64|128|256|512)GB|\b1TB/) || [])[0] || '';
   const name = String(model || '').replace(/\s*\b(64|128|256|512)GB|\s*\b1TB/, '').trim();
@@ -143,12 +157,15 @@ function IphoneFound({ phone, model, setModel, resume, onResume, onFresh }) {
       <div className="detected">
         <span className="dot" />
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="detected-name">{model || 'iPhone'}</span>
-          <span className="detected-sub">{d.ios ? `iOS ${d.ios} · ` : ''}linked with the hub code{phone.online ? '' : ' · not answering: is Safari still open?'}</span>
+          <span className="detected-name">{usb ? [d.name, d.storage].filter(Boolean).join(' ') : model || 'iPhone'}</span>
+          <span className="detected-sub">{usb
+            ? [d.model, d.ios ? `iOS ${d.ios}` : '', d.imei ? `IMEI ${d.imei}` : '', d.hwSerial ? `Serial ${d.hwSerial}` : ''].filter(Boolean).join(' · ')
+            : `${d.ios ? `iOS ${d.ios} · ` : ''}linked with the hub code${phone.online ? '' : ' · not answering: is Safari still open?'}`}</span>
         </div>
-        <span className="detected-tag">IPHONE LINKED</span>
+        <span className="detected-tag">{usb ? 'IPHONE FOUND' : 'IPHONE LINKED'}</span>
       </div>
-      <div className="iphone-pick">
+      {usb && !phone.opened && <IphoneJoin serial={phone.serial} title="Now scan this with the iPhone’s camera" />}
+      {!usb && <div className="iphone-pick">
         <span className="side-label" style={{ paddingTop: 0 }}>WHICH MODEL? <small>Settings › General › About</small></span>
         <div className="chip-row">
           {options.map((n) => <button key={n} type="button" className={'chip button' + (name === n ? ' on' : '')} onClick={() => pick(n, storage)}>{n.toUpperCase()}</button>)}
@@ -156,12 +173,16 @@ function IphoneFound({ phone, model, setModel, resume, onResume, onFresh }) {
         <div className="chip-row">
           {['64GB', '128GB', '256GB', '512GB', '1TB'].map((g) => <button key={g} type="button" className={'chip button' + (storage === g ? ' on' : '')} onClick={() => pick(name || options[0], g)}>{g}</button>)}
         </div>
-      </div>
+      </div>}
       <div className="phone-tiles">
-        {tile('LOCKS', 'CHECK BY HAND', 'Find My and Apple Account: ticked off on the result page', 'meh')}
+        {usb && d.findMy != null
+          ? tile('FIND MY', d.findMy ? 'ON · LOCKED' : 'OFF', d.findMy ? 'The customer turns it off before it’s sold' : 'No Activation Lock', d.findMy ? 'bad' : 'ok')
+          : tile('LOCKS', 'CHECK BY HAND', 'Find My and Apple Account: ticked off on the result page', 'meh')}
         {tile('PARTS', 'ON THE PHONE', 'Settings › General › About › Parts and Service History', 'meh')}
-        {tile('BATTERY', 'ON THE PHONE', 'Settings › Battery › Battery Health', 'meh')}
-        {tile('LINK', phone.online ? 'LIVE' : 'WAITING', 'Over the internet, locked with the hub code', phone.online ? 'ok' : 'meh')}
+        {usb && d.battery && d.battery.healthPct != null
+          ? tile('BATTERY', `${d.battery.healthPct}%`, [d.battery.health === 'Good' ? 'Good' : 'Needs service', d.battery.cycles ? d.battery.cycles + ' cycles' : null, d.battery.level ? d.battery.level + '% charged' : null].filter(Boolean).join(' · '), d.battery.health === 'Good' ? 'ok' : 'bad')
+          : tile('BATTERY', 'ON THE PHONE', 'Settings › Battery › Battery Health', 'meh')}
+        {tile('TEST PAGE', phone.opened ? (phone.online ? 'LIVE' : 'WAITING') : 'NOT OPEN', phone.opened ? 'Over the internet, locked with the hub code' : 'Scan the QR code above with the iPhone', phone.opened && phone.online ? 'ok' : 'meh')}
       </div>
     </div>
   );

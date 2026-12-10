@@ -33,6 +33,10 @@ No USB stick? One line downloads and opens the latest app (also on https://nonpl
 - **Windows** (PowerShell): `irm nonplayablecres.github.io/pass-the-specs/win | iex`. No "Windows protected your PC" warning this way.
 - On the USB stick, put `docs/Start Pass the Specs.command` next to the Mac app: double-click it if the Mac refuses to open the app.
 
+### Saving reports
+
+Nothing is saved until the tester presses **SAVE + SEND TO HUB** (laptop app) or **SAVE REPORT** (hub) on the result page. Pressing it again after a change updates the same report. On the laptop that's a text report, a PDF and (Windows) the battery report in the `reports` folder next to the app; the same machine saved again the same day replaces its earlier files. On the hub, the same machine (serial / IMEI) tested again the same day replaces the earlier report, and the earlier test stays in its timeline. The factory reset button waits until the report is saved.
+
 ### The link between them
 
 - **The hub code** (e.g. `K7P4-9XQ2`) is on the hub's start screen. Type it on the laptop / Mac: they link over the internet, from any Wi-Fi, and the hub shows the machine live and receives its report. No Wi-Fi or network settings are changed anywhere.
@@ -44,7 +48,9 @@ No USB stick? One line downloads and opens the latest app (also on https://nonpl
 ### Phones (hub only)
 
 - **Android:** over USB. The hub ships with Google's platform-tools (adb). On the phone: Settings › About phone › tap Build number 7 times, then Developer options › USB debugging on. Plug it in and tap Allow. The test runs in the phone's own browser, nothing is installed on it.
-- **iPhone:** scan the QR code on the hub's Phone screen with the iPhone's camera. Safari opens the test page from GitHub Pages (`docs/phone/`, proper https so the camera and microphone work) and links with the hub code, over Wi-Fi or mobile data. A web page can't see an iPhone's buttons, light sensor, Face ID or Find My, so those are PASS / FAIL by eye and a before-sale checklist. Pick the exact model and storage on the hub (Safari only gives the size family).
+- **iPhone:** plug it into the hub and tap **Trust** on it (then its passcode). The hub reads the exact model, storage, serial, IMEI, iOS version, battery health and cycles, and whether Find My is on. Then scan the QR code the hub shows for that phone: Safari opens the test page from GitHub Pages (`docs/phone/`, proper https so the camera and microphone work) and links with the hub code, over Wi-Fi or mobile data. A web page can't see an iPhone's buttons, light sensor or Face ID, so those are PASS / FAIL by eye.
+  - **One-time setup on the hub PC:** install the free **Apple Devices** app from the Microsoft Store (it's Apple's iPhone driver). The hub ships with the iPhone tools (libimobiledevice) itself.
+  - No cable or no Apple Devices app? The iPhone still tests by QR alone; you then pick the model and storage on the hub.
 - **Several at once:** plug in / scan as many as you like. A tab per phone at the top; each keeps its own answers, and pressing START on a phone brings its tab up.
 - **GitHub Pages must be on** for the iPhone page and the one-line installers: repo Settings › Pages › Deploy from a branch › `main` / `docs`.
 
