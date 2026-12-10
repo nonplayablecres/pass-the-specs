@@ -76,13 +76,13 @@ export default function Midi({ step, report, model, setModel }) {
 
   if (m.status === 'unsupported' || m.status === 'denied') return <div className="hint">MIDI isn’t available here{m.error ? ` (${m.error})` : ''}. Test the device in its own software and press Pass or Fail.</div>;
   if (!m.inputs.length) {
-    return <div className="hint"><span className="dot wait" style={{ display: 'inline-block', marginRight: 10 }} />Waiting for a MIDI device… Plug it in by USB (and switch it on if it has a power button).</div>;
+    return <div className="hint"><span className="dot wait" style={{ display: 'inline-block', marginRight: 12 }} />Waiting for a MIDI device… Plug it in by USB (and switch it on if it has a power button).</div>;
   }
 
   const top = (
     <div className="tool-top">
       <span>{name.toUpperCase()}</span>
-      <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{m.count} MSG</span>
+      <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{m.count} MSG</span>
     </div>
   );
 
@@ -103,13 +103,13 @@ export default function Midi({ step, report, model, setModel }) {
             return <span key={n} className={(isBlack(n) ? 'pk black' : 'pk') + (k ? (k.on ? ' on now' : ' on') : '')} title={noteName(n) + (k ? ` · hardest ${k.max}` : '')} />;
           })}
         </div>
-        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 13, color: 'var(--muted)', marginTop: 10 }}>
-          <span>KEYS / PADS <b className="pixel" style={{ color: 'var(--text)', fontSize: 11 }}>{played.length}</b></span>
-          {m.bend && <span>PITCH BEND <b className="pixel" style={{ color: 'var(--text)', fontSize: 11 }}>{m.bend.min - 8192}…{m.bend.max - 8192}</b></span>}
+        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 14, color: 'var(--muted)', marginTop: 12 }}>
+          <span>KEYS / PADS <b className="pixel" style={{ color: 'var(--text)', fontSize: 8 }}>{played.length}</b></span>
+          {m.bend && <span>PITCH BEND <b className="pixel" style={{ color: 'var(--text)', fontSize: 8 }}>{m.bend.min - 8192}…{m.bend.max - 8192}</b></span>}
           {m.last && <span>LAST: <b style={{ color: 'var(--text)' }}>{m.last}</b></span>}
         </div>
-        {soft > 0 && <div className="warn" style={{ marginTop: 10 }}>{soft} key{soft > 1 ? 's' : ''} only registered very softly (velocity under 20). Press {soft > 1 ? 'them' : 'it'} hard: if {soft > 1 ? 'they stay' : 'it stays'} weak, the contact is worn.</div>}
-        <div className="muted" style={{ fontSize: 13, marginTop: 10 }}>Press every key and pad, soft then hard. Each one lights up when it registers.</div>
+        {soft > 0 && <div className="warn" style={{ marginTop: 12 }}>{soft} key{soft > 1 ? 's' : ''} only registered very softly (velocity under 20). Press {soft > 1 ? 'them' : 'it'} hard: if {soft > 1 ? 'they stay' : 'it stays'} weak, the contact is worn.</div>}
+        <div className="muted" style={{ fontSize: 14, marginTop: 12 }}>Press every key and pad, soft then hard. Each one lights up when it registers.</div>
       </div>
     );
   }
@@ -132,7 +132,7 @@ export default function Midi({ step, report, model, setModel }) {
           );
         })}
       </div>
-      <div className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+      <div className="muted" style={{ fontSize: 14, marginTop: 12 }}>
         {list.length} control{list.length === 1 ? '' : 's'} seen · {full} moved through their full range. Turn every knob and slide every fader end to end: the bar fills when the whole range works (no dead or jumpy spots). Spin the jog wheels both ways and press every button.
       </div>
     </div>

@@ -32,7 +32,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
   return (
     <div className="home">
       <nav className="home-nav" aria-label="Main">
-        <span className="home-logo"><Lockup scale={1} /></span>
+        <span className="home-logo"><Lockup /></span>
         <div className="home-links">
           <button type="button" className="home-link on" aria-current="page">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
@@ -47,7 +47,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
         </div>
         <div className="home-status">
           {update && update.status === 'ready'
-            ? <button type="button" className="link-btn" style={{ color: 'var(--green-text)', textAlign: 'left' }} onClick={onReload}>● UPDATE V{update.version} READY · LOAD</button>
+            ? <button type="button" className="link-btn" onClick={onReload}>● UPDATE V{update.version} READY · LOAD</button>
             : <span style={{ color: 'var(--green-text)' }}>● UP TO DATE</span>}
           <span className="pixel">V{version}</span>
         </div>
@@ -64,18 +64,18 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
         {isComputer && (
           <div className="detected" aria-live="polite">
             <span className={'dot' + (scan.loading ? ' wait' : scan.error ? ' bad' : '')} />
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
-              {scan.loading && <span style={{ fontSize: 17, fontWeight: 700 }}>Scanning this machine…</span>}
-              {scan.error && <><span style={{ fontSize: 17, fontWeight: 700 }}>Couldn’t scan this machine</span><span className="muted" style={{ fontSize: 14 }}>{scan.error}. Every check will be manual.</span></>}
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {scan.loading && <span className="detected-name">Scanning this machine…</span>}
+              {scan.error && <><span className="detected-name">Couldn’t scan this machine</span><span className="detected-sub">{scan.error}. Every check will be manual.</span></>}
               {info && (
                 <>
-                  <span style={{ fontSize: 17, fontWeight: 700, userSelect: 'text' }}>{title || 'This machine'}</span>
-                  <span className="muted" style={{ fontSize: 14 }}>CeX format, built from what’s inside{info.serial ? ' · Serial ' + info.serial : ''}</span>
+                  <span className="detected-name" style={{ userSelect: 'text' }}>{title || 'This machine'}</span>
+                  <span className="detected-sub">CeX format, built from what’s inside{info.serial ? ' · Serial ' + info.serial : ''}</span>
                 </>
               )}
             </div>
             {info && !showAside && <Battery battery={info.battery} />}
-            {info && <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--green-text)' }}>{scan.mock ? 'EXAMPLE DATA' : 'DETECTED'}</span>}
+            {info && <span className="detected-tag">{scan.mock ? 'EXAMPLE DATA' : 'DETECTED'}</span>}
           </div>
         )}
 
@@ -87,7 +87,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
               onClick={() => setDevice(t.id)}>
               {!t.ready && <span className="soon">SOON</span>}
               {t.id === detectedType && <span className="soon" style={{ color: device === t.id ? 'var(--green)' : 'var(--green-text)' }}>DETECTED</span>}
-              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" aria-hidden="true"><path d={t.icon} /></svg>
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d={t.icon} /></svg>
               <span>{t.name}</span>
             </button>
           ))}
@@ -127,8 +127,8 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
             <div className="grades colours">
               {colours.map(([code, name]) => (
                 <button key={code} type="button" className={'grade' + (colour === code ? ' on' : '')} aria-pressed={colour === code} onClick={() => setColour(colour === code ? '' : code)}>
-                  <span style={{ fontSize: 13 }}>{name}</span>
-                  {code !== name && <span className="pixel" style={{ fontSize: 9 }}>{code}</span>}
+                  <span>{name}</span>
+                  {code !== name && <span className="pixel">{code}</span>}
                 </button>
               ))}
             </div>
@@ -145,10 +145,10 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
 
         <button type="button" className="btn primary big" onClick={onStart} disabled={!current || !current.ready || (isComputer && scan.loading)}>
           <span>START {current ? current.name.toUpperCase() : ''} TEST</span>
-          <span className="pixel" style={{ fontSize: 14 }}>▶</span>
+          <span className="pixel">▶</span>
         </button>
 
-        <span className="muted" style={{ fontSize: 14 }}>
+        <span className="count-line">
           {checksFor(device).length ? `${counts.manual} quick checks` : ''}
           {counts.auto ? ` · ${counts.auto} done automatically` : ''}
           {counts.na ? ` · ${counts.na} skipped (not on this device)` : ''}
@@ -160,10 +160,10 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
           <div className="side-card">
             <div className="side-head">
               <span className="side-title">AUTO CHECKS</span>
-              <span className="pixel" style={{ fontSize: 14, color: autoBad ? 'var(--red-text)' : 'var(--green-text)' }}>{autoDone}<small>/{autoRows.length}</small></span>
+              <span className="pixel" style={{ color: autoBad ? 'var(--red-text)' : 'var(--green-text)' }}>{autoDone}<small>/{autoRows.length}</small></span>
             </div>
-            <div className="bar big" style={{ height: 6 }}><div style={{ width: `${(autoDone / autoRows.length) * 100}%`, background: autoBad ? 'var(--red)' : 'var(--green)' }} /></div>
-            {autoRows.map((r) => (
+            <div className="bar big"><div style={{ width: `${Math.round((autoDone / autoRows.length) * 100)}%`, background: autoBad ? 'var(--red)' : 'var(--green)' }} /></div>
+            {autoRows.map((r, i) => (
               <div key={r.id} className="side-row">
                 <span><b style={{ color: r.status === 'fail' ? 'var(--red-text)' : r.status === 'diff' ? 'var(--amber)' : 'var(--green-text)' }}>{r.status === 'fail' ? '✕' : r.status === 'diff' ? '!' : '✓'}</b> {r.title}</span>
               </div>

@@ -63,7 +63,7 @@ export default function Ports({ info, report }) {
   const Badge = ({ on, children }) => <span className={'badge' + (on ? ' on' : '')}>{on ? '✓ ' : '○ '}{children}</span>;
   return (
     <div className="tool">
-      <div className="tool-top"><span>PLUG SOMETHING INTO EACH PORT · TICKS OFF AUTOMATICALLY</span><span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{state.usb.length + 1} USB</span></div>
+      <div className="tool-top"><span>PLUG SOMETHING INTO EACH PORT · TICKS OFF AUTOMATICALLY</span><span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{state.usb.length + 1} USB</span></div>
       <div className="badges" style={{ marginTop: 0 }}>
         <Badge on>USB port this stick is in</Badge>
         {state.usb.map(([port, d]) => <Badge key={port} on>{d.usbc ? 'USB-C · ' : ''}{portName(port)} · {d.name || 'device'}</Badge>)}
@@ -72,7 +72,7 @@ export default function Ports({ info, report }) {
         {state.hasAudio && <Badge on={f.jack}>Headphone jack</Badge>}
         {state.hasCard && info && info.cardReader !== false && <Badge on={!!f.card}>SD card{typeof f.card === 'string' ? ' · ' + f.card : ''}</Badge>}
       </div>
-      <div className="muted" style={{ fontSize: 13, marginTop: 12 }}>
+      <div className="muted" style={{ fontSize: 14, marginTop: 12 }}>
         {allTicked && <b style={{ color: 'var(--green-text)' }}>✓ Everything on the list ticked. Try any USB ports left, then press PASS. </b>}
         USB-C: plug a USB stick or phone cable into each one (a charger alone won’t show). Charging port: check by hand. Anything that doesn’t tick but works by hand, press Pass.
       </div>

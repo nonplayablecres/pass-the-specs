@@ -56,7 +56,7 @@ function Health({ d, report }) {
   }, [d.number]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={'drive-panel ' + h.status}>
-      <b className="pixel" style={{ fontSize: 12 }}>{h.status === 'pass' ? 'HEALTHY' : h.status === 'fail' ? 'FAULTY' : 'NO HEALTH REPORT'}</b>
+      <b className="pixel" style={{ fontSize: 8 }}>{h.status === 'pass' ? 'HEALTHY' : h.status === 'fail' ? 'FAULTY' : 'NO HEALTH REPORT'}</b>
       {h.bad.map((x) => <span key={x} className="bad">✕ {x}</span>)}
       {h.warn.map((x) => <span key={x} className="meh">! {x}</span>)}
       {h.info.map((x) => <span key={x}>{x}</span>)}
@@ -74,7 +74,7 @@ function Details({ text }) {
     <details className="drive-details">
       <summary>Technical details</summary>
       <pre>{text}</pre>
-      <button type="button" className="btn" style={{ minHeight: 36 }} onClick={() => { bridge.copy(text); setCopied(true); }}>{copied ? 'Copied ✓' : 'Copy details'}</button>
+      <button type="button" className="btn" style={{ minHeight: 40 }} onClick={() => { bridge.copy(text); setCopied(true); }}>{copied ? 'Copied ✓' : 'Copy details'}</button>
     </details>
   );
 }
@@ -117,7 +117,7 @@ function Scan({ d, report }) {
         <button type="button" className="btn primary" disabled={busy} onClick={() => run('quick')}>{res ? '↻ QUICK SCAN' : '▶ START QUICK SCAN'}</button>
         <button type="button" className="btn" disabled={busy} onClick={() => run('full')}>▶ FULL SCAN</button>
         {busy && <button type="button" className="btn" onClick={() => bridge.driveStop()}>■ Stop</button>}
-        <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>Quick: {isFlash(d) ? 'about 10 seconds' : 'under a minute'}, checks spots across the whole drive. Full: reads every sector{d.sizeBytes ? `, roughly ${dur(d.sizeBytes / 1e6 / (expectedSpeed(d).hdd ? 140 : expectedSpeed(d).flash ? 60 : 1500))}` : ''}.</span>
+        <span className="muted" style={{ fontSize: 14, marginLeft: 8 }}>Quick: {isFlash(d) ? 'about 10 seconds' : 'under a minute'}, checks spots across the whole drive. Full: reads every sector{d.sizeBytes ? `, roughly ${dur(d.sizeBytes / 1e6 / (expectedSpeed(d).hdd ? 140 : expectedSpeed(d).flash ? 60 : 1500))}` : ''}.</span>
       </div>
       {busy && !p && <div className="hint"><span className="dot wait" style={{ display: 'inline-block' }} /> Opening the drive…</div>}
       {(p || res) && (() => {
@@ -130,7 +130,7 @@ function Scan({ d, report }) {
                 {r.map && <SectorMap map={r.map} />}
                 <div className="bar big"><div style={{ width: `${pct}%` }} /></div>
                 <span>
-                  <b className="pixel" style={{ fontSize: 11 }}>{Math.floor(pct)}%</b>
+                  <b className="pixel" style={{ fontSize: 8 }}>{Math.floor(pct)}%</b>
                   {' · '}{mbs(r.speed)}{busy && r.eta != null ? ` · ${dur(r.eta)} left` : ''}{!busy && r.stopped ? ' · stopped' : ''}
                 </span>
                 <span className={r.badBytes > 0 ? 'bad' : ''}>{r.badBytes > 0 ? `✕ ${Math.round(r.badBytes / 1024)} KB unreadable, around ${r.badSpots.map((m) => (m / 1000).toFixed(1) + ' GB').join(', ')}` : '✓ No unreadable sectors'}</span>
@@ -172,7 +172,7 @@ function Speed({ d, report }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="tool-row">
         <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? (s.progress && s.progress.phase === 'write' ? 'Testing write…' : 'Testing read…') : res ? '↻ RUN AGAIN' : '▶ RUN SPEED TEST'}</button>
-        <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>
+        <span className="muted" style={{ fontSize: 14, marginLeft: 8 }}>
           {e.kind}{e.minimum ? ' (minimum speeds)' : e.rated ? ' (rated speeds)' : ' (typical for this type)'}. Takes about 10 seconds. The write test uses a temporary file and deletes it.
         </span>
       </div>
@@ -211,13 +211,13 @@ function Format({ d, report }) {
       {!confirm ? (
         <div className="tool-row">
           <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm(true)}>{busy ? 'Formatting…' : res && res.ok ? '↻ FORMAT AGAIN' : '▶ FORMAT'}</button>
-          <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>Formats as {fsType.toUpperCase()}{flash ? ' (works on cameras, phones and PCs)' : ''}. Not needed? Just press PASS.</span>
+          <span className="muted" style={{ fontSize: 14, marginLeft: 8 }}>Formats as {fsType.toUpperCase()}{flash ? ' (works on cameras, phones and PCs)' : ''}. Not needed? Just press PASS.</span>
         </div>
       ) : (
         <div className="warn">
           <b>WIPE THIS DRIVE?</b>
           <span>Everything on <b>{d.model}</b> ({sizeLabel(d.sizeBytes)}) will be deleted and it will be formatted as {fsType.toUpperCase()}.</span>
-          <div className="tool-row" style={{ marginTop: 6 }}>
+          <div className="tool-row" style={{ marginTop: 8 }}>
             <button type="button" className="btn primary" onClick={run}>YES, FORMAT IT</button>
             <button type="button" className="btn" onClick={() => setConfirm(false)}>Cancel</button>
           </div>

@@ -26,21 +26,24 @@ function prettyName(name) {
   return parts.map((p) => { const n = colourName(p.trim()); return n && n !== p.trim() ? n : p; }).join('/').replace(/(?:,\s*|\s-\s*)[A-C]\s*$/i, '');
 }
 
+// One short burst of confetti behind the PASSED stamp (positions fixed so it looks the same every time)
+const CONFETTI = Array.from({ length: 28 }, (_, i) => [(i * 37) % 100, 300 + ((i * 53) % 900), ['#22c55e', '#e3121c', '#f4f4f5', '#eab308'][i % 4]]);
+
 const money = (v) => (v == null ? '-' : '£' + Number(v).toFixed(Number(v) % 1 ? 2 : 0));
 
 function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
   if (!lookup) return null;
   if (lookup.loading) return <div className="tool listing"><span className="dot wait" style={{ display: 'inline-block' }} /> Finding the CeX listing…</div>;
-  if (lookup.status === 'error') return <div className="tool listing"><b className="muted">COULDN’T REACH CEX</b><span className="muted" style={{ fontSize: 13 }}>{lookup.error}. Type the box ID below if you have it.</span></div>;
+  if (lookup.status === 'error') return <div className="tool listing"><b className="muted">COULDN’T REACH CEX</b><span className="muted" style={{ fontSize: 14 }}>{lookup.error}. Type the box ID below if you have it.</span></div>;
   if (lookup.status === 'exact') {
     return (
       <div className="tool listing">
         <b style={{ color: 'var(--green-text)' }}>ON CEX ✓{lookup.mock ? ' (EXAMPLE)' : ''}</b>
-        <span className="muted" style={{ fontSize: 13 }}>Pick the grade from the till:</span>
+        <span className="muted" style={{ fontSize: 14 }}>Pick the grade from the till:</span>
         <div className="grade-list" role="group" aria-label="Grades">
           {lookup.exact.map((h) => (
             <button key={h.boxId} type="button" className={'grade-row' + (h.boxId === boxId ? ' on' : '')} onClick={() => setBoxId(h.boxId)} aria-pressed={h.boxId === boxId}>
-              <span className="pixel grade-letter">{h.grade}</span>
+              <span className="grade-letter">{h.grade}</span>
               <span className="grade-name">{prettyName(h.boxName)}</span>
               <span className="grade-price">
                 <b>{money(h.sell)}</b>
@@ -49,16 +52,16 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
             </button>
           ))}
         </div>
-        {chosen && <span style={{ fontSize: 13 }}>Sell {money(chosen.sell)} · Cash {money(chosen.cash)} · Exchange {money(chosen.exchange)}</span>}
+        {chosen && <span style={{ fontSize: 14 }}>Sell {money(chosen.sell)} · Cash {money(chosen.cash)} · Exchange {money(chosen.exchange)}</span>}
       </div>
     );
   }
   return (
     <div className="tool listing">
       <span className="price-request">PRICE REQUEST</span>
-      <span style={{ fontSize: 13 }}>CeX doesn’t list <b style={{ userSelect: 'text' }}>{title || 'this spec'}</b>.</span>
+      <span style={{ fontSize: 14 }}>CeX doesn’t list <b style={{ userSelect: 'text' }}>{title || 'this spec'}</b>.</span>
       {lookup.near.length > 0 && (
-        <div className="warn" style={{ padding: '10px 12px', fontSize: 13 }}>
+        <div className="warn">
           <b>SAME MACHINE, DIFFERENT SPEC</b>
           {lookup.near.map((n) => <span key={n.boxId}>Listed with {n.diffs.join(' + ')} · {money(n.sell)}</span>)}
         </div>
@@ -155,12 +158,17 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
   return (
     <>
       <div className={'band ' + verdict.toLowerCase()}>
+        {verdict === 'PASS' && (
+          <div className="band-confetti" aria-hidden="true">
+            {CONFETTI.map(([left, delay, colour], i) => <i key={i} style={{ left: left + '%', animationDelay: delay + 'ms', background: colour }} />)}
+          </div>
+        )}
         <div className="band-inner">
           <WordStamp word={verdict === 'PASS' ? 'PASSED' : verdict === 'FAIL' ? 'FAILED' : 'NOT DONE'} cross={verdict !== 'PASS'} />
           <div className="band-text">
-            <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.14em', color: 'var(--text-2)' }}>RESULT · TESTED IN <span className="pixel" style={{ fontSize: 10, letterSpacing: 0 }}>{formatTime(elapsed)}</span></span>
+            <span className="side-label" style={{ paddingTop: 0, color: 'var(--text-2)' }}>RESULT · TESTED IN <span className="pixel" style={{ letterSpacing: 0 }}>{formatTime(elapsed)}</span></span>
             {(title || deviceName) && <span className="band-title">{title || deviceName}</span>}
-            <span style={{ fontSize: 16, color: 'var(--text-2)' }}>
+            <span style={{ color: 'var(--text-2)' }}>
               {verdict === 'PASS' ? 'Everything checked out. Pick the grade and print the label.' : verdict === 'FAIL' ? `${fails.length} thing${fails.length > 1 ? 's' : ''} need${fails.length > 1 ? '' : 's'} fixing before it can go on sale.` : `${open.length} check${open.length > 1 ? 's' : ''} not done yet.`}
             </span>
           </div>
@@ -186,21 +194,21 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
 
           {(fails.length > 0 || open.length > 0) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span className="eyebrow" style={{ marginBottom: 8 }}>Needs fixing</span>
+              <span className="eyebrow" style={{ paddingBottom: 8 }}>Needs fixing</span>
               {fails.map((r) => (
                 <div className="issue" key={r.id}>
                   <b>✕</b>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span style={{ fontSize: 17, fontWeight: 700 }}>{r.title}</span>
+                    <span style={{ fontSize: 18, lineHeight: '28px', fontWeight: 700 }}>{r.title}</span>
                     {(r.detail || r.note) && <span style={{ fontSize: 14, color: '#c4c4cc' }}>{[r.detail, r.note].filter(Boolean).join(' · ')}</span>}
                   </div>
-                  {r.auto ? <span className="muted" style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em' }}>AUTO · RE-SCAN TO RECHECK</span>
-                    : <button type="button" className="btn" style={{ minHeight: 40, padding: '0 14px' }} onClick={() => onRetest(r.id)}>RE-TEST</button>}
+                  {r.auto ? <span className="side-label" style={{ paddingTop: 0 }}>AUTO · RE-SCAN TO RECHECK</span>
+                    : <button type="button" className="btn" style={{ minHeight: 'var(--h-sm)' }} onClick={() => onRetest(r.id)}>RE-TEST</button>}
                 </div>
               ))}
               {open.map((r) => (
-                <div className="issue" key={r.id} style={{ background: 'var(--panel)', borderColor: 'var(--line)' }}>
-                  <b style={{ color: 'var(--muted)' }}>?</b><span style={{ flex: 1, fontSize: 17, fontWeight: 700 }}>{r.title}</span><button type="button" className="btn" style={{ minHeight: 40, padding: '0 14px' }} onClick={() => onRetest(r.id)}>DO IT NOW</button>
+                <div className="issue" key={r.id} style={{ background: 'var(--panel)', borderColor: 'var(--line)', borderLeftColor: 'var(--line-strong)' }}>
+                  <b style={{ color: 'var(--muted)' }}>?</b><span style={{ flex: 1, fontSize: 18, lineHeight: '28px', fontWeight: 700 }}>{r.title}</span><button type="button" className="btn" style={{ minHeight: 'var(--h-sm)' }} onClick={() => onRetest(r.id)}>DO IT NOW</button>
                 </div>
               ))}
             </div>
@@ -217,9 +225,9 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
             </div>
           )}
 
-          {nas.length > 0 && <span className="muted" style={{ fontSize: 13 }}>Not applicable: {nas.map((r) => r.title).join(', ')}</span>}
+          {nas.length > 0 && <span className="muted" style={{ fontSize: 14 }}>Not applicable: {nas.map((r) => r.title).join(', ')}</span>}
 
-          <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <span className="eyebrow" style={{ color: 'var(--muted)' }}>Notes for MEPoS</span>
             <pre className="notes">{text}</pre>
           </div>
@@ -228,29 +236,29 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
         <aside className="result-side">
           <div className="label">
             <Barcode value={boxId} />
-            {!boxId && <span style={{ fontSize: 13, color: '#52525b' }}>{lookup && lookup.status === 'exact' ? 'Pick the grade to make the barcode' : 'No barcode yet'}</span>}
+            {!boxId && <span style={{ fontSize: 14, lineHeight: '20px', color: '#52525b' }}>{lookup && lookup.status === 'exact' ? 'Pick the grade to make the barcode' : 'No barcode yet'}</span>}
             {chosen ? <span className="name">{chosen.boxName}</span> : (listingName || title) && <span className="name">{listingName || title}</span>}
             <input aria-label="Box ID" placeholder="Or type a box ID" value={boxId} onChange={(e) => setBoxId(e.target.value.toUpperCase())} />
           </div>
           {setTestOrder && (
-            <label className="field" style={{ fontSize: 12 }}>Tester name
+            <label className="field" style={{ paddingTop: 8 }}>Tester name
               <input value={tester} onChange={(e) => changeTester(e.target.value)} placeholder="Your name" />
             </label>
           )}
           {setTestOrder && (
-            <label className="field" style={{ fontSize: 12 }}>Test order number
+            <label className="field" style={{ paddingTop: 8 }}>Test order number
               <input value={testOrder} onChange={(e) => setTestOrder(e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. ET1011444" />
             </label>
           )}
-          <button type="button" className="btn primary" style={{ minHeight: 64, fontSize: 16 }} onClick={doCopy}>{copied ? 'COPIED ✓' : 'COPY NOTES'}</button>
+          <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={doCopy}>{copied ? 'COPIED ✓' : 'COPY NOTES'}</button>
           <button type="button" className="btn" onClick={() => window.print()} disabled={!boxId}>PRINT LABEL</button>
           {bridge.hasPdf && (pdf && pdf.ok && bridge.inShell
             ? <button type="button" className="btn" onClick={() => bridge.openReport(pdf.file)}>OPEN PDF REPORT ↗</button>
             : <button type="button" className="btn" onClick={makePdf} disabled={pdf === 'saving'}>{pdf === 'saving' ? 'SAVING PDF…' : 'SAVE PDF REPORT'}</button>)}
-          {pdf && pdf !== 'saving' && <span className="muted" style={{ fontSize: 12, padding: '0 2px', wordBreak: 'break-all' }}>{pdf.ok ? '✓ PDF saved: ' + pdf.file : '✕ ' + pdf.error}</span>}
-          {saved && saved.ok && <span className="muted" style={{ fontSize: 12, padding: '6px 2px', wordBreak: 'break-all' }}>✓ Report saved automatically: {saved.file}</span>}
+          {pdf && pdf !== 'saving' && <span className="muted" style={{ fontSize: 12, lineHeight: '16px', padding: '4px 0', wordBreak: 'break-all' }}>{pdf.ok ? '✓ PDF saved: ' + pdf.file : '✕ ' + pdf.error}</span>}
+          {saved && saved.ok && <span className="muted" style={{ fontSize: 12, lineHeight: '16px', padding: '4px 0', wordBreak: 'break-all' }}>✓ Report saved automatically: {saved.file}</span>}
           {onReset && (
-            <button type="button" className="btn light" style={{ minHeight: 64, fontSize: 16 }} onClick={onReset} disabled={open.length > 0}>
+            <button type="button" className="btn light" onClick={onReset} disabled={open.length > 0}>
               {resetAt ? 'RESET STARTED ✓' : 'READY FOR SALE: FACTORY RESET ▶'}
             </button>
           )}

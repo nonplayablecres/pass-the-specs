@@ -102,7 +102,7 @@ export default function Mouse() {
       <div className="badges">
         {PARTS.map(([k, label]) => <button type="button" key={k} className={'badge' + (seen[k] ? ' on' : '')} onClick={() => setSeen((s) => ({ ...s, [k]: !s[k] }))}>{seen[k] ? '✓ ' : ''}{label}</button>)}
       </div>
-      <span className="muted" style={{ fontSize: 13 }}>No side buttons on this mouse? Leave those two. Click a badge to mark it by hand.</span>
+      <span className="muted" style={{ fontSize: 14 }}>No side buttons on this mouse? Leave those two. Click a badge to mark it by hand.</span>
     </div>
   );
 }

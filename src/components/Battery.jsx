@@ -26,7 +26,7 @@ export default function Battery({ battery, size = 'small', reportFile }) {
         </span>
         {reportFile && <span className="muted" style={{ fontSize: 12, wordBreak: 'break-all' }}>✓ Full battery report saved: {reportFile}</span>}
       </div>
-      <span className="pixel" style={{ fontSize: 28, color: colour }}>{g.pct}%</span>
+      <span className="pixel" style={{ fontSize: 24, color: colour }}>{g.pct}%</span>
     </div>
   );
 }

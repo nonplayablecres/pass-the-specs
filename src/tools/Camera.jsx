@@ -73,7 +73,7 @@ export default function Camera({ report }) {
   if (error) {
     return (
       <div className="warn">{error}
-        <button type="button" className="btn" style={{ alignSelf: 'flex-start', minHeight: 40, marginTop: 6 }} onClick={() => setAttempt((a) => a + 1)}>Try again</button>
+        <button type="button" className="btn" style={{ alignSelf: 'flex-start', minHeight: 40, marginTop: 8 }} onClick={() => setAttempt((a) => a + 1)}>Try again</button>
       </div>
     );
   }
@@ -81,7 +81,7 @@ export default function Camera({ report }) {
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <video ref={videoRef} className="video" autoPlay playsInline muted />
-        <span style={{ fontSize: 13, fontWeight: 700, color: pic.status === 'live' ? 'var(--green-text)' : pic.status === 'checking' ? 'var(--muted)' : 'var(--red-text)' }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: pic.status === 'live' ? 'var(--green-text)' : pic.status === 'checking' ? 'var(--muted)' : 'var(--red-text)' }}>
           {pic.status === 'checking' ? '● Checking the picture…' : pic.status === 'live' ? '✓ Live picture. Check it’s sharp and the light is on.' : pic.status === 'black' ? '✕ Picture is black. Open the privacy shutter / uncover it, or pick another camera.' : '✕ Picture is frozen. Wave at it, or pick another camera.'}
         </span>
       </div>

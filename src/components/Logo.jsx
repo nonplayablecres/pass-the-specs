@@ -2,7 +2,7 @@
 //   <StampLogo />  the main square "PASS / THE / SPECS" stamp (inked by default) - splash, big moments
 //   <Lockup />     the clean one-line version - header, sidebar, reports
 //   <InkFilter />  put once on the page: gives the inked stamps their worn rubber-stamp edges
-// Sizes scale with the `scale` prop (1 = the designed size).
+// Each one is drawn at a fixed size in whole pixels (see styles.css).
 
 export function Tick({ cross = false }) {
   return (
@@ -31,9 +31,9 @@ export function InkFilter() {
   );
 }
 
-export function StampLogo({ scale = 1, inked = true, className = '' }) {
+export function StampLogo({ inked = true, className = '' }) {
   return (
-    <div className={'stamp' + (inked ? ' inked' : '') + (className ? ' ' + className : '')} style={{ fontSize: scale + 'px' }} role="img" aria-label="Pass the Specs">
+    <div className={'stamp' + (inked ? ' inked' : '') + (className ? ' ' + className : '')} role="img" aria-label="Pass the Specs">
       <div className="stamp-outer">
         <div className="stamp-inner">
           <span className="stamp-pass">PASS</span>
@@ -49,9 +49,10 @@ export function StampLogo({ scale = 1, inked = true, className = '' }) {
   );
 }
 
-export function Lockup({ scale = 1 }) {
+// size 'sm' is the header version; the default is the menu version
+export function Lockup({ size }) {
   return (
-    <span className="lockup" style={{ fontSize: scale + 'px' }} aria-hidden="true">
+    <span className={'lockup' + (size === 'sm' ? ' sm' : '')} aria-hidden="true">
       <span className="lockup-in">
         <Tick />
         <span className="lockup-pass">PASS</span>
@@ -63,9 +64,9 @@ export function Lockup({ scale = 1 }) {
 }
 
 // A big inked word stamp ("PASSED" / "FAILED") for the result screen
-export function WordStamp({ word, cross = false, scale = 1 }) {
+export function WordStamp({ word, cross = false }) {
   return (
-    <div className="stamp inked word-stamp" style={{ fontSize: scale + 'px' }} role="img" aria-label={word}>
+    <div className="stamp inked word-stamp" role="img" aria-label={word}>
       <div className="stamp-outer">
         <div className="word-inner">
           <Tick cross={cross} />

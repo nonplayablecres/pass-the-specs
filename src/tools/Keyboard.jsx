@@ -92,11 +92,11 @@ export default function Keyboard({ isMac, full, report }) {
     <div className="tool">
       <div className="tool-top">
         <span>{full ? 'UK FULL-SIZE LAYOUT' : 'UK LAYOUT · Fn can’t be detected, click it once you’ve tried it' + (isMac ? '' : ' · Number pad: test it if it has one (turn Num Lock on)')}</span>
-        <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{done}/{codes.length}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{done}/{codes.length}</span>
       </div>
-      {countdown != null && countdown > 0 && <div className="hint" style={{ marginBottom: 10 }}>✓ Every key works. Passing in {countdown}… Has a number pad? Press one of its keys now to test it too.</div>}
+      {countdown != null && countdown > 0 && <div className="hint" style={{ marginBottom: 12 }}>✓ Every key works. Passing in {countdown}… Has a number pad? Press one of its keys now to test it too.</div>}
       <div style={{ overflowX: 'auto' }}>
-        <div className={"kb-blocks" + (full ? " kb-full" : "")} style={{ minWidth: full ? 860 : blocks.length > 1 ? 900 : 760, gap: full ? 10 : 14 }}>
+        <div className={"kb-blocks" + (full ? " kb-full" : "")} style={{ minWidth: full ? 860 : blocks.length > 1 ? 900 : 760, gap: full ? 12 : 16 }}>
           {blocks.map((block, bi) => (
             <div className="kb" key={bi} style={{ flex: `${block.units} 1 0`, minWidth: 0, opacity: block.optional && !padUsed ? 0.45 : 1 }} title={block.optional && !padUsed ? 'Number pad: only counted once you press one of its keys' : undefined}>
               {block.rows.map((row, ri) => (

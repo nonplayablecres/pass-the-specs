@@ -276,7 +276,7 @@ export default function Monitor({ pages = Object.keys(PAGES), model, setModel })
           <select value={opt.right} onChange={(e) => set('right', +e.target.value)} aria-label="Bottom block">{BACKS.map(([n], i) => <option key={n} value={i}>Bottom: {n}</option>)}</select>
           <select value={opt.speed} onChange={(e) => set('speed', +e.target.value)} aria-label="Speed">{[480, 960, 1920, 3840].map((v) => <option key={v} value={v}>{v} px/s</option>)}</select>
           <label className="mt-slider">Distance <b className="pixel">{opt.distance}</b><input type="range" min="0" max="150" value={opt.distance} onChange={(e) => set('distance', +e.target.value)} /></label>
-          <span className="pixel" style={{ fontSize: 11 }}>{hz ? `${snapHz(hz)} HZ` : '… HZ'}</span>
+          <span className="pixel" style={{ fontSize: 8 }}>{hz ? `${snapHz(hz)} HZ` : '… HZ'}</span>
         </>
       );
       default: return null;
@@ -285,7 +285,7 @@ export default function Monitor({ pages = Object.keys(PAGES), model, setModel })
 
   const scr = screens && screens.find((x) => x.i === target);
   return (
-    <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {screens && screens.length > 0 ? (
         <div className="picker">
           <span className="eyebrow">Show on</span>
@@ -302,7 +302,7 @@ export default function Monitor({ pages = Object.keys(PAGES), model, setModel })
       )}
       <div className="tool-row">
         <button type="button" className="btn primary" onClick={start}>▶ START {pages.length > 1 ? `${pages.length} SCREENS` : 'SCREEN TEST'}</button>
-        <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>Click or → for next · ← back · Space hides the controls · Esc to finish</span>
+        <span className="muted" style={{ fontSize: 14, marginLeft: 8 }}>Click or → for next · ← back · Space hides the controls · Esc to finish</span>
       </div>
       {hz && <span className="badge on" style={{ alignSelf: 'flex-start' }}>Measured refresh rate: {snapHz(hz)} Hz{scr ? ' on ' + scr.label : ''}</span>}
       <ul className="mt-list">
@@ -315,7 +315,7 @@ export default function Monitor({ pages = Object.keys(PAGES), model, setModel })
           {controls && (
             <div className="mt-controls" onClick={(e) => e.stopPropagation()}>
               <div className="mt-head">
-                <span className="pixel" style={{ fontSize: 10 }}>{idx + 1}/{pages.length}</span>
+                <span className="pixel" style={{ fontSize: 8 }}>{idx + 1}/{pages.length}</span>
                 <b>{PAGES[page].name}</b>
                 <span className="mt-nav">
                   <button type="button" onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx === 0}>◀</button>

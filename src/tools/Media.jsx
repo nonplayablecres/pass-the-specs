@@ -62,7 +62,7 @@ export default function Media() {
     <div className="tool">
       <div className="tool-top">
         <span>PRESS EACH BUTTON ON THE HEADPHONES · click one to mark it by hand</span>
-        <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{Object.keys(seen).length}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{Object.keys(seen).length}</span>
       </div>
       <div className="grades" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
         {BUTTONS.map(([id, name]) => (
@@ -71,7 +71,7 @@ export default function Media() {
           </button>
         ))}
       </div>
-      <span className="muted" style={{ fontSize: 13, display: 'block', marginTop: 10 }}>Only press the buttons this pair actually has.</span>
+      <span className="muted" style={{ fontSize: 14, display: 'block', marginTop: 12 }}>Only press the buttons this pair actually has.</span>
     </div>
   );
 }

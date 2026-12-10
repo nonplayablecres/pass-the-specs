@@ -129,7 +129,7 @@ export default function Controller() {
     <div className="tool">
       <div className="tool-top">
         <span>{({ ps: 'PLAYSTATION', xbox: 'XBOX', nintendo: 'NINTENDO' })[brand]} · {p.id.replace(/\(.*?\)/g, '').trim().slice(0, 40)}</span>
-        <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{done}/{allIds.length}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{done}/{allIds.length}</span>
       </div>
 
       <div className="pad-layout">
@@ -151,9 +151,9 @@ export default function Controller() {
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginTop: 14 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginTop: 16 }}>
         {p.gp.vibrationActuator && <button type="button" className="btn" onClick={rumble}>~ Test rumble</button>}
-        <span className="muted" style={{ fontSize: 13, flex: '1 1 260px' }}>
+        <span className="muted" style={{ fontSize: 14, flex: '1 1 260px' }}>
           {done === allIds.length && sticksDone ? '✓ Every button and both sticks tested. Press PASS.' : 'Press every button (they turn green), push each stick to every edge, then let go.'}
         </span>
       </div>

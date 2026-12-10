@@ -30,5 +30,5 @@ export default function Card({ report }) {
 
   if (state.error) return <div className="hint">{state.error}. Check it by hand.</div>;
   if (state.found) return <div className="hint">✓ {state.found} detected</div>;
-  return <div className="hint"><span className="dot wait" style={{ display: 'inline-block', marginRight: 10 }} />Waiting for a memory card…</div>;
+  return <div className="hint"><span className="dot wait" style={{ display: 'inline-block', marginRight: 12 }} />Waiting for a memory card…</div>;
 }

@@ -36,7 +36,7 @@ export default function Splash({ done, version, update, onFinished }) {
 
   return (
     <div className={'splash' + (leaving ? ' leaving' : '')} role="status" aria-live="polite">
-      <StampLogo scale={0.92} />
+      <StampLogo />
       <div className="splash-side">
         <span className="splash-tag">QUICK TESTS. REAL SPECS.</span>
         <div className="splash-progress">

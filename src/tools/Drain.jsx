@@ -86,10 +86,10 @@ export default function Drain({ report }) {
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="tool-top">
         <span>{secs} SECONDS · CHARGER OUT · LEAVE IT IDLE</span>
-        <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{phase === 'running' ? `${String(left).padStart(2, '0')}s` : pctNow}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{phase === 'running' ? `${String(left).padStart(2, '0')}s` : pctNow}</span>
       </div>
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 14 }}>
-        <span>Charge now: <b className="pixel" style={{ fontSize: 12 }}>{pctNow}</b></span>
+        <span>Charge now: <b className="pixel" style={{ fontSize: 8 }}>{pctNow}</b></span>
         <span>Charger: <b style={{ color: now && now.plugged ? 'var(--amber)' : 'var(--green-text)' }}>{!now ? '…' : now.plugged ? 'PLUGGED IN' : 'UNPLUGGED ✓'}</b></span>
       </div>
       {phase === 'running' && <div className="bar big"><div style={{ width: `${((secs - left) / secs) * 100}%`, background: 'var(--red)' }} /></div>}

@@ -103,7 +103,7 @@ export default function Mic({ report }) {
     return (
       <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {picker}
-        <div className="warn">{error}<button type="button" className="btn" style={{ alignSelf: 'flex-start', minHeight: 40, marginTop: 6 }} onClick={() => setAttempt((a) => a + 1)}>Try again</button></div>
+        <div className="warn">{error}<button type="button" className="btn" style={{ alignSelf: 'flex-start', minHeight: 40, marginTop: 8 }} onClick={() => setAttempt((a) => a + 1)}>Try again</button></div>
       </div>
     );
   }
@@ -111,7 +111,7 @@ export default function Mic({ report }) {
   const silent = quiet != null && quiet <= -89 && level < 0.01; // nothing at all coming in: muted or not working
   const quietCls = quiet == null ? '' : silent ? 'bad' : quiet <= QUIET_OK ? 'ok' : quiet >= QUIET_BAD ? 'bad' : 'meh';
   return (
-    <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {picker}
       {switched && <div className="hint">✓ Switched to <b>{switched}</b> (just plugged in).</div>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
@@ -127,12 +127,12 @@ export default function Mic({ report }) {
         </span>
       </div>
       {silent && (
-        <div className="warn" style={{ marginTop: 10 }}>
+        <div className="warn" style={{ marginTop: 12 }}>
           No sound coming in. Headset in a laptop’s headphone jack? If Windows asks what you plugged in, pick <b>Headset</b>, not Headphones.
           A headset mic needs a plug with 3 black rings (4-pole). Computers with separate pink and green sockets need a splitter.
         </div>
       )}
-      {proven && <div className="hint" style={{ marginTop: 10 }}>✓ Already passed: the mic heard the speaker check’s tones. Still worth a quick talk to check it’s clear.</div>}
+      {proven && <div className="hint" style={{ marginTop: 12 }}>✓ Already passed: the mic heard the speaker check’s tones. Still worth a quick talk to check it’s clear.</div>}
     </div>
   );
 }

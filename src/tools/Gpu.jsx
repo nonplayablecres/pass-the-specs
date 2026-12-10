@@ -223,11 +223,11 @@ export default function Gpu({ step, report, info, model, setModel }) {
   if (step === 'info') {
     const cards = ((info && info.gpus) || []).map((g) => g.name + (g.vramGB ? ` · ${g.vramGB}GB` : ''));
     return (
-      <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <span className="muted" style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>3D RUNS ON</span>
+      <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <span className="muted" style={{ fontSize: 14, fontWeight: 700, letterSpacing: 2 }}>3D RUNS ON</span>
         <span style={{ fontSize: 20, fontWeight: 800, userSelect: 'text' }}>{renderer || 'Unknown'}</span>
         {cards.length > 0 && <span className="muted" style={{ fontSize: 14 }}>Cards in this PC: {cards.join(' · ')}</span>}
-        <span className="muted" style={{ fontSize: 13 }}>Pass if that’s the card being tested (right model and memory). If it shows the built-in graphics, plug the screen into the card instead.</span>
+        <span className="muted" style={{ fontSize: 14 }}>Pass if that’s the card being tested (right model and memory). If it shows the built-in graphics, plug the screen into the card instead.</span>
       </div>
     );
   }
@@ -237,11 +237,11 @@ export default function Gpu({ step, report, info, model, setModel }) {
     <div className="tool">
       <div className="tool-top">
         <span>{secs} SECONDS · FULL SCREEN 3D · ESC TO STOP</span>
-        <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(live.s).padStart(3, '0')}/${secs}`}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(live.s).padStart(3, '0')}/${secs}`}</span>
       </div>
       <div ref={wrapRef} className={'gpu-stage' + (phase === 'running' ? ' running' : '')}>
         <canvas key={runId} ref={canvasRef} aria-label="3D graphics load" style={{ visibility: phase === 'running' ? 'visible' : 'hidden' }} />
-        {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--muted)' }}>{phase === 'done' ? '3D TEST DONE' : 'PRESS START · RUNS FULL SCREEN'}</span>}
+        {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: 'var(--muted)' }}>{phase === 'done' ? '3D TEST DONE' : 'PRESS START · RUNS FULL SCREEN'}</span>}
         {phase === 'running' && (
           <div className="gpu-hud">
             <span className="pixel">{live.fps} FPS</span>
@@ -250,11 +250,11 @@ export default function Gpu({ step, report, info, model, setModel }) {
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
         <div className="stress-bars" role="img" aria-label="Frame rate over time">
           {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: live.log[i] ? `${Math.max(4, (live.log[i] / max) * 100)}%` : 2 }} />)}
         </div>
-        <span className="muted" style={{ fontSize: 13 }}>Running on: <b style={{ color: 'var(--text)' }}>{renderer || 'unknown graphics'}</b></span>
+        <span className="muted" style={{ fontSize: 14 }}>Running on: <b style={{ color: 'var(--text)' }}>{renderer || 'unknown graphics'}</b></span>
         {phase !== 'running' && <button type="button" className="btn primary" onClick={() => setRunId((n) => n + 1)}>{phase === 'done' ? '↻ RUN AGAIN' : '▶ START 3D STRESS TEST'}</button>}
         {outcome && <div className={outcome.status === 'pass' ? 'hint' : 'warn'}>{outcome.status === 'pass' ? '✓ Ran smoothly. ' : '✕ Problem: '}{outcome.detail}</div>}
       </div>

@@ -74,12 +74,12 @@ export default function Speakers({ report, auto = false }) {
   const b = (name, text, fn) => <button type="button" className={'btn' + (playing === name ? ' light' : '')} onClick={fn}>{playing === name ? '♪ ' : '▶ '}{text}</button>;
 
   return (
-    <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <DevicePicker label="Play through" devices={outputs} value={sink} onChange={setSink} />
       {auto && (
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="btn primary" onClick={autoCheck} disabled={check === 'running'}>{check === 'running' ? 'LISTENING…' : check ? '↻ AUTO CHECK AGAIN' : '▶ AUTO CHECK (USES THE MIC)'}</button>
-          {check === 'running' && <span className="muted" style={{ fontSize: 13 }}>Keep the room quiet for 3 seconds…</span>}
+          {check === 'running' && <span className="muted" style={{ fontSize: 14 }}>Keep the room quiet for 3 seconds…</span>}
           {check && check !== 'running' && (check.error
             ? <span className="warn">{check.error}</span>
             : <span style={{ fontSize: 14, fontWeight: 700 }}>

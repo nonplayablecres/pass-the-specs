@@ -73,7 +73,7 @@ export default function Touch({ report }) {
     <div className="tool">
       <div className="tool-top">
         <span>{full ? 'FULL SCREEN' : 'DRAG ACROSS EVERY SQUARE'}</span>
-        <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{on.size}/{total}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{on.size}/{total}</span>
       </div>
       <div
         ref={wrapRef}
@@ -93,7 +93,7 @@ export default function Touch({ report }) {
       </div>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
         {!full && <button type="button" className="btn primary" onClick={start}>{on.size ? '↻ START AGAIN FULL SCREEN' : '▶ START FULL SCREEN'}</button>}
-        <span className="muted" style={{ fontSize: 13 }}>Every square turns red when it’s touched. Any that won’t go red = dead spot, press Fail. Comes back here by itself when they’re all done.</span>
+        <span className="muted" style={{ fontSize: 14 }}>Every square turns red when it’s touched. Any that won’t go red = dead spot, press Fail. Comes back here by itself when they’re all done.</span>
       </div>
     </div>
   );

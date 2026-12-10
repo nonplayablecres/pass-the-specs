@@ -55,7 +55,7 @@ export default function Profiles({ report }) {
         <button type="button" className="btn primary" onClick={run} disabled={state === 'running'}>
           {state === 'running' ? 'CHECKING…' : res ? 'RUN AGAIN' : 'RUN FULL CHECK'}
         </button>
-        <span className="muted" style={{ fontSize: 13 }}>
+        <span className="muted" style={{ fontSize: 14 }}>
           {state === 'running' ? 'Type the Mac’s password in the box that pops up.' : res && !res.ok ? (res.cancelled ? 'Cancelled. It needs the Mac password to look at every profile.' : res.error) : 'Asks for the Mac’s password once. Read-only: nothing is changed.'}
         </span>
       </div>

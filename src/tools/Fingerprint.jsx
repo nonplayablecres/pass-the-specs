@@ -27,11 +27,11 @@ export default function Fingerprint({ report, isMac }) {
 
   return (
     <div className="tool" style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
-      <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 15 }}>
+      <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 16 }}>
         {state.passed ? <span style={{ color: 'var(--green-text)', fontWeight: 700 }}>✓ Touch ID works</span>
           : state.ready ? <span>Press the button, then put a finger on the Touch ID key (top right of the keyboard).</span>
           : <span>No fingerprint is set up yet. Add one in <b>System Settings → Touch ID &amp; Password</b>, then press the button. Remove it again afterwards.</span>}
-        {state.error && <span style={{ color: 'var(--red-text)', fontSize: 13 }}>{state.error}</span>}
+        {state.error && <span style={{ color: 'var(--red-text)', fontSize: 14 }}>{state.error}</span>}
       </div>
       {!state.passed && <button type="button" className="btn primary" onClick={test}>TEST TOUCH ID</button>}
     </div>

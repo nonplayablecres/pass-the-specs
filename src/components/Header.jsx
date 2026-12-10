@@ -19,7 +19,7 @@ export default function Header({ deviceLabel, startedAt, finishedAt, right, vers
       <div className="header-left">
         {/* The logo is the home button */}
         <button type="button" className="home-btn" onClick={onHome} aria-label="Pass the Specs: back to the start" title="Back to the start">
-          <Lockup scale={0.72} />
+          <Lockup size="sm" />
         </button>
         {deviceLabel && <><span className="divider" /><span className="device-label">{deviceLabel}</span></>}
       </div>

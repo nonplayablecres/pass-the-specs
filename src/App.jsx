@@ -172,9 +172,9 @@ export default function App() {
       {isComputer && (
         <span className="chip" title="Checks done automatically">
           AUTO
-          <span className="pixel" style={{ fontSize: 10, color: 'var(--green-text)' }}>{autoPass}✓</span>
-          <span className="pixel" style={{ fontSize: 10, color: 'var(--red-text)' }}>{autoFail}✕</span>
-          {specDiff && <span className="pixel" style={{ fontSize: 10, color: 'var(--amber)' }} title="Different listing">1!</span>}
+          <span className="pixel" style={{ fontSize: 8, color: 'var(--green-text)' }}>{autoPass}✓</span>
+          <span className="pixel" style={{ fontSize: 8, color: 'var(--red-text)' }}>{autoFail}✕</span>
+          {specDiff && <span className="pixel" style={{ fontSize: 8, color: 'var(--amber)' }} title="Different listing">1!</span>}
         </span>
       )}
       {isComputer && <button type="button" className="link-btn" onClick={() => runScan(false)} disabled={scan.loading}>{scan.loading ? 'Scanning…' : '↻ Re-scan'}</button>}

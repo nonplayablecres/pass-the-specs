@@ -115,7 +115,7 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
         {check ? (
           <div className="card" key={check.id}>
             <div className="card-head">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: '1 1 520px' }}>
+              <div className="card-head-text">
                 <span className="eyebrow">{check.section}</span>
                 <h1 className="card-title">{check.title}</h1>
                 <p className="card-how">{check.how}</p>
@@ -142,11 +142,19 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
             </div>
           </div>
         ) : (
-          <div className="card" style={{ paddingTop: 40 }}>
-            <span className="pixel" style={{ fontSize: 12, color: 'var(--green-text)' }}>ALL CLEAR</span>
-            <h1 className="card-title">Checks done</h1>
-            <div><button type="button" className="btn primary big" style={{ minWidth: 320 }} onClick={onFinish}><span>SEE RESULT</span><span className="pixel" style={{ fontSize: 14 }}>▶</span></button></div>
-            <div><button type="button" className="btn" style={{ minWidth: 320 }} onClick={() => setListOpen(true)}>☰ ALL CHECKS</button></div>
+          <div className="card done-card">
+            <div className="card-head">
+              <div className="card-head-text">
+                <span className="done-tag">✓ ALL CLEAR</span>
+                <h1 className="card-title">Checks done</h1>
+                <p className="card-how">Every check has an answer. See the result to pick the grade and print the label.</p>
+              </div>
+              <span className="counter">{String(items.length).padStart(2, '0')}<small>/{String(items.length).padStart(2, '0')}</small></span>
+            </div>
+            <div className="done-actions">
+              <button type="button" className="btn primary big" onClick={onFinish} autoFocus><span>SEE RESULT</span><span className="pixel">▶</span></button>
+              <button type="button" className="btn big" style={{ justifyContent: 'center' }} onClick={() => setListOpen(true)}>ALL CHECKS</button>
+            </div>
           </div>
         )}
       </main>

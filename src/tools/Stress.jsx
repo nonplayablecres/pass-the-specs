@@ -195,21 +195,21 @@ export default function Stress({ report, info }) {
     <div className="tool">
       <div className="tool-top">
         <span>{threads} THREADS · {secs} SECONDS · CPU + GRAPHICS + MEMORY</span>
-        <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(elapsed).padStart(2, '0')}/${secs}`}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(elapsed).padStart(2, '0')}/${secs}`}</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
         {/* Once the test hands the graphics back, the canvas would show a broken-picture icon: hide it */}
         <div style={{ position: 'relative', width: 320, height: 180, background: '#000', border: '1px solid var(--line)', flex: '0 0 auto' }}>
           <canvas key={runId} ref={canvasRef} width="480" height="270" style={{ width: '100%', height: '100%', display: 'block', visibility: phase === 'running' ? 'visible' : 'hidden' }} aria-label="Graphics load" />
-          {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: 'var(--muted)' }}>{phase === 'done' ? 'GRAPHICS DONE' : 'GRAPHICS'}</span>}
+          {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: 'var(--muted)' }}>{phase === 'done' ? 'GRAPHICS DONE' : 'GRAPHICS'}</span>}
         </div>
-        <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="stress-bars" role="img" aria-label="Processor speed over time">
             {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: cpu[i] ? `${Math.max(4, (cpu[i] / max) * 100)}%` : 2 }} />)}
           </div>
-          <div style={{ display: 'flex', gap: 24, fontSize: 13, color: 'var(--muted)' }}>
-            <span>GRAPHICS <b className="pixel" style={{ color: 'var(--text)', fontSize: 11 }}>{fps}</b> FPS</span>
-            <span>STUTTERS <b className="pixel" style={{ color: hitches > 5 ? 'var(--amber)' : 'var(--text)', fontSize: 11 }}>{hitches}</b></span>
+          <div style={{ display: 'flex', gap: 24, fontSize: 14, color: 'var(--muted)' }}>
+            <span>GRAPHICS <b className="pixel" style={{ color: 'var(--text)', fontSize: 8 }}>{fps}</b> FPS</span>
+            <span>STUTTERS <b className="pixel" style={{ color: hitches > 5 ? 'var(--amber)' : 'var(--text)', fontSize: 8 }}>{hitches}</b></span>
           </div>
           {phase === 'ready' && <button type="button" className="btn primary" onClick={run}>▶ START STRESS TEST</button>}
           {phase === 'running' && <span className="muted" style={{ fontSize: 14 }}>Running… leave the machine alone. Fans getting loud is normal.</span>}
