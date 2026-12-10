@@ -101,7 +101,7 @@ export const MONITOR_CHECKS = [
 export const HEADPHONE_CHECKS = [
   { id: 'h1', section: M, title: 'Left + right', how: 'Pick the headphones as the sound output. Left only in the left ear, right only in the right.', tool: 'speaker' },
   { id: 'h2', section: M, title: 'No crackle', how: 'Play the sweep and wiggle the cable at both ends. No crackle, buzz or cut-outs.', tool: 'speaker' },
-  { id: 'h3', section: M, title: 'Microphone', how: 'Pick the headset mic and talk: the meter moves and playback is clear. No mic on this pair? Just press PASS.', tool: 'mic' }
+  { id: 'h3', section: M, title: 'Microphone', how: 'Plug the headset in: its mic is picked by itself. Talk: the meter moves and playback is clear. Laptop jack and Windows asks what you plugged in? Pick Headset. No mic on this pair? Just press PASS.', tool: 'mic' }
 ];
 
 export const MIC_CHECKS = [

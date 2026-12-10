@@ -8,6 +8,7 @@ import Splash from './screens/Splash.jsx';
 import { InkFilter } from './components/Logo.jsx';
 import { ConfirmHost, askConfirm } from './components/Confirm.jsx';
 import { loopbackResult } from './lib/loopback.js';
+import { usePlugDetect, padName } from './lib/plugDetect.js';
 import { DEVICE_TYPES, checksFor } from './data/checklists.js';
 import { cexTitle, evaluate, machineName, parseListing } from './lib/autoChecks.js';
 import { bridge } from './lib/bridge.js';
@@ -35,6 +36,9 @@ export default function App() {
   const [testOrder, setTestOrder] = useState('');
   const [colour, setColour] = useState('');
   const [jumpTo, setJumpTo] = useState(null);
+  const [runId, setRunId] = useState(0); // bumped to restart a test from scratch
+  const [notice, setNotice] = useState('');
+  useEffect(() => { if (!notice) return undefined; const t = setTimeout(() => setNotice(''), 5000); return () => clearTimeout(t); }, [notice]);
   // Non-computers: the model name (typed, or found by the test) for the CeX lookup
   const [model, setModel] = useState('');
   useEffect(() => { setModel(''); }, [device]);
@@ -129,6 +133,29 @@ export default function App() {
   const finish = () => { setFinishedAt((f) => f || Date.now()); setScreen('result'); };
   const newTest = () => { resetDriveTest(); loopbackResult.micHeard = false; pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
 
+  // Plug something in on the start screen and its tester opens by itself
+  usePlugDetect({
+    active: screen === 'start' && !splash,
+    onController: (gp) => { setDevice('controller'); setNotice(`${padName(gp.id)} detected: controller test started`); start(); },
+    onMidi: (name) => { setDevice('midi'); setNotice(`${name || 'MIDI device'} detected: MIDI / DJ test started`); start(); },
+    onHeadphones: (name) => { setDevice('headphones'); setNotice(`${name} detected: Headphones picked`); }
+  });
+
+  // Controller unplugged during its test (or on its result page): start fresh for the next one,
+  // so one pad's passes and fails never carry over to another
+  useEffect(() => {
+    if (device !== 'controller' || screen === 'start') return undefined;
+    const onGone = () => {
+      const left = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((g) => g && g.connected);
+      if (left.length) return;
+      setManual({}); setJumpTo(null); setBoxId(''); setModel(''); setLookup(null);
+      setStartedAt(Date.now()); setFinishedAt(null); setRunId((n) => n + 1); setScreen('run');
+      setNotice('Controller unplugged: test reset. Plug in the next one and press any button.');
+    };
+    window.addEventListener('gamepaddisconnected', onGone);
+    return () => window.removeEventListener('gamepaddisconnected', onGone);
+  }, [device, screen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The logo goes back to the start. Mid-test that would lose the answers, so ask first;
   // after the result the report is already saved.
   const goHome = async () => {
@@ -160,6 +187,7 @@ export default function App() {
     <div className="app">
       <InkFilter />
       <ConfirmHost />
+      {notice && <div className="notice-bar" role="status">{notice}</div>}
       {splash && <Splash done={!scan.loading} version={appInfo.uiVersion} update={update} onFinished={hideSplash} />}
       {update && update.status === 'ready' && screen !== 'start' && (
         <div className="update-bar">
@@ -182,7 +210,7 @@ export default function App() {
           onRescan={() => runScan(false)} onReload={() => bridge.reload()} />
       )}
       {screen === 'run' && (
-        <Runner key={jumpTo || 'run'} startAt={jumpTo} items={manualItems} results={manual} setResult={setResult} setNote={setNote} onFinish={finish} model={model} setModel={setModel} isMac={device === 'mac'} info={isComputer ? scan.info : null} />
+        <Runner key={(jumpTo || 'run') + runId} startAt={jumpTo} items={manualItems} results={manual} setResult={setResult} setNote={setNote} onFinish={finish} model={model} setModel={setModel} isMac={device === 'mac'} info={isComputer ? scan.info : null} />
       )}
       {screen === 'result' && (
         <Result

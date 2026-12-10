@@ -21,6 +21,23 @@ export default function Mic({ report }) {
   const inputs = useDevices('audioinput');
   const streamRef = useRef(null);
 
+  // Something plugged in while this is open (a headset in the jack, a USB mic):
+  // switch to it straight away, so the test isn't still listening to the built-in mic.
+  // Left on "System default"? Re-open it too, as Windows may have moved the default.
+  const [switched, setSwitched] = useState('');
+  const knownInputs = useRef(null);
+  useEffect(() => {
+    // Only compare once the list is real (names show after mic access, and IDs can change then)
+    if (!inputs.length || !inputs.every((d) => d.label)) { knownInputs.current = null; return; }
+    const ids = inputs.map((d) => d.deviceId);
+    if (knownInputs.current) {
+      const fresh = inputs.find((d) => !knownInputs.current.has(d.deviceId));
+      if (fresh) { setInput(fresh.deviceId); setSwitched(fresh.label || 'the new microphone'); }
+      else if (!input && ids.length !== knownInputs.current.size) setAttempt((a) => a + 1);
+    }
+    knownInputs.current = new Set(ids);
+  }, [inputs]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     let raf = 0;
     let ctx = null;
@@ -96,6 +113,7 @@ export default function Mic({ report }) {
   return (
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {picker}
+      {switched && <div className="hint">✓ Switched to <b>{switched}</b> (just plugged in).</div>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
         <div className="meter" role="img" aria-label={`Microphone level ${Math.round(level * 100)}%`}>
           {Array.from({ length: 20 }, (_, i) => <span key={i} className={i < lit ? (i < 14 ? 'g' : i < 17 ? 'y' : 'r') : ''} />)}
@@ -108,6 +126,12 @@ export default function Mic({ report }) {
           <small>{quiet == null ? 'measuring' : silent ? 'no sound at all (muted?)' : quietCls === 'ok' ? 'clean' : quietCls === 'bad' ? 'hiss / hum' : 'a little noisy'}</small>
         </span>
       </div>
+      {silent && (
+        <div className="warn" style={{ marginTop: 10 }}>
+          No sound coming in. Headset in a laptop’s headphone jack? If Windows asks what you plugged in, pick <b>Headset</b>, not Headphones.
+          A headset mic needs a plug with 3 black rings (4-pole). Computers with separate pink and green sockets need a splitter.
+        </div>
+      )}
       {proven && <div className="hint" style={{ marginTop: 10 }}>✓ Already passed: the mic heard the speaker check’s tones. Still worth a quick talk to check it’s clear.</div>}
     </div>
   );
