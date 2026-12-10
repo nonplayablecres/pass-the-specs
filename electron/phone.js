@@ -11,6 +11,11 @@
 //    moves both on. Things a web page can't see (volume / power buttons, the call, fingerprint
 //    setup, light level, accounts) are read over USB.
 //
+// iPhones: no cable needed. The tester scans the QR code on the hub; Safari opens the same test
+// page from the web (GitHub Pages, proper https so the camera and mic are allowed) and talks
+// to the hub over the internet, locked with the hub's code (relay.js). Things only USB could
+// read on Android (buttons, light level, accounts) are PASS / FAIL by the tester on iPhone.
+//
 // Nothing is installed on the phone, and nothing on it is changed apart from what each step says
 // (e.g. turning USB debugging off at the end, when the tester presses that button).
 
@@ -168,10 +173,51 @@ async function readDetails(serial) {
 
 // ---- Phones on USB ----------------------------------------------------------------
 
-function startPhones({ resultsDir, emit, log = () => {} }) {
-  const phones = new Map(); // serial -> { serial, state, details, step, buttons:Set, listeners:Set<res> }
+function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false), log = () => {} }) {
+  const phones = new Map(); // serial -> { serial, state, details, step, buttons:Set, listeners:Set<res> } (+ remote: iPhone)
   const listChanged = () => emit('pts:phones', [...phones.values()].map(publicPhone));
-  const publicPhone = (p) => ({ serial: p.serial, state: p.state, usbModel: p.usbModel, details: p.details || null, opened: !!p.opened });
+  const publicPhone = (p) => ({ serial: p.serial, state: p.state, usbModel: p.usbModel, details: p.details || null, opened: !!p.opened, kind: p.remote ? 'ios' : 'android', online: p.remote ? Date.now() - p.seen < 90000 : true });
+
+  // A photo or answer from a phone's page (USB page or iPhone over the internet)
+  function fromPage(serial, body) {
+    if (body.type === 'photo' && body.dataUrl) {
+      const dir = path.join(resultsDir, 'photos');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${serial.replace(/\W/g, '')}-${Date.now()}-${String(body.lens || 'cam').replace(/\W/g, '')}.jpg`);
+      fs.writeFileSync(file, Buffer.from(String(body.dataUrl).split(',')[1] || '', 'base64'));
+      emit('pts:phone-event', { serial, type: 'photo', lens: body.lens, file, dataUrl: body.dataUrl });
+    } else {
+      emit('pts:phone-event', { serial, ...body });
+    }
+  }
+
+  // iPhones over the internet
+  function fromRelay(msg) {
+    const id = String(msg.id || '').replace(/[^\w-]/g, '').slice(0, 40);
+    if (!id || !/^iphone-/.test(id)) return;
+    if (msg.t === 'phone-hello') {
+      const p = phones.get(id) || { serial: id, listeners: new Set(), buttons: new Set(), remote: true };
+      const fresh = !phones.has(id);
+      Object.assign(p, { state: 'device', peer: msg.from, seen: Date.now(), opened: true });
+      p.details = { ...(msg.details || {}), ...(p.edited || {}), ok: true, serial: id, hwSerial: (p.edited && p.edited.hwSerial) || id, locks: [], features: (msg.details && msg.details.features) || {} };
+      phones.set(id, p);
+      listChanged();
+      tell(id, { type: 'hello', details: p.details, step: p.step || null });
+      if (fresh) log('iPhone linked', id);
+    } else if (msg.t === 'phone-ping') {
+      const p = phones.get(id); if (p) { p.seen = Date.now(); p.peer = msg.from; }
+    } else if (msg.t === 'phone-send') {
+      const p = phones.get(id); if (!p) return;
+      p.seen = Date.now();
+      fromPage(id, msg.body || {});
+    }
+  }
+  // iPhones that went quiet for 20 minutes are dropped (their answers are kept, like an unplugged phone)
+  setInterval(() => {
+    for (const [id, p] of phones) {
+      if (p.remote && Date.now() - p.seen > 20 * 60 * 1000) { phones.delete(id); emit('pts:phone-gone', { serial: id }); listChanged(); }
+    }
+  }, 60000);
 
   // adb sees phones as "device" (ready), "unauthorized" (waiting for Allow) or "offline"
   async function poll() {
@@ -196,7 +242,7 @@ function startPhones({ resultsDir, emit, log = () => {} }) {
       } else if (was !== state) listChanged();
     }
     for (const [serial, p] of phones) {
-      if (!seen.has(serial)) {
+      if (!seen.has(serial) && !p.remote) {
         stopButtons(p);
         phones.delete(serial);
         emit('pts:phone-gone', { serial });
@@ -232,16 +278,7 @@ function startPhones({ resultsDir, emit, log = () => {} }) {
         return undefined;
       }
       if (req.method === 'POST' && url.pathname === '/phone/send') {
-        const body = await readJson(req);
-        if (body.type === 'photo' && body.dataUrl) {
-          const dir = path.join(resultsDir, 'photos');
-          fs.mkdirSync(dir, { recursive: true });
-          const file = path.join(dir, `${serial.replace(/\W/g, '')}-${Date.now()}-${String(body.lens || 'cam').replace(/\W/g, '')}.jpg`);
-          fs.writeFileSync(file, Buffer.from(String(body.dataUrl).split(',')[1] || '', 'base64'));
-          emit('pts:phone-event', { serial, type: 'photo', lens: body.lens, file, dataUrl: body.dataUrl });
-        } else {
-          emit('pts:phone-event', { serial, ...body });
-        }
+        fromPage(serial, await readJson(req));
         return json(200, { ok: true });
       }
       return json(404, { ok: false });
@@ -256,6 +293,7 @@ function startPhones({ resultsDir, emit, log = () => {} }) {
   const tell = (serial, msg) => {
     const p = phones.get(serial);
     if (!p) return false;
+    if (p.remote) { relaySend({ t: 'phone', to: p.peer, id: serial, msg }, { keep: false }); return true; }
     for (const res of p.listeners) res.write(`data: ${JSON.stringify(msg)}\n\n`);
     return p.listeners.size > 0;
   };
@@ -286,6 +324,19 @@ function startPhones({ resultsDir, emit, log = () => {} }) {
   async function action(serial, what, arg) {
     const p = phones.get(serial);
     if (!p) return { ok: false, error: 'Phone not connected' };
+    if (p.remote) {
+      // iPhone: no cable, so only what the page itself does
+      switch (what) {
+        case 'goto': p.step = arg; tell(serial, { type: 'goto', step: arg }); return { ok: true };
+        case 'answer': tell(serial, { type: 'answered', step: arg }); return { ok: true };
+        case 'tell': tell(serial, arg); return { ok: true };
+        case 'details': case 'locks': return { ok: true, details: p.details };
+        case 'edit': p.edited = { ...(p.edited || {}), ...(arg || {}) }; p.details = { ...p.details, ...p.edited }; listChanged(); return { ok: true, details: p.details };
+        case 'forget': phones.delete(serial); emit('pts:phone-gone', { serial }); listChanged(); return { ok: true };
+        case 'open': case 'back': case 'hangup': case 'call': case 'fingerprint': case 'devOff': return { ok: true };
+        default: return { ok: false, manual: true };
+      }
+    }
     switch (what) {
       case 'details': p.details = await readDetails(serial); listChanged(); return { ok: true, details: p.details };
       case 'open': {
@@ -338,7 +389,7 @@ function startPhones({ resultsDir, emit, log = () => {} }) {
     }
   }
 
-  return { list: () => [...phones.values()].map(publicPhone), action, stop: () => { clearInterval(timer); web.close(); for (const p of phones.values()) stopButtons(p); } };
+  return { list: () => [...phones.values()].map(publicPhone), action, fromRelay, stop: () => { clearInterval(timer); web.close(); for (const p of phones.values()) stopButtons(p); } };
 }
 
 function readJson(req, limit = 12 * 1024 * 1024) {

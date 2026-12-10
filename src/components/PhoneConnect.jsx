@@ -1,21 +1,45 @@
+import { useEffect, useState } from 'react';
 import { Mark } from './HubPanel.jsx';
+import QrCode from './QrCode.jsx';
+import { bridge } from '../lib/bridge.js';
+
+// iPhones: scan the QR with the camera, Safari opens the test and links with the hub's code
+function IphoneJoin({ compact }) {
+  const [hub, setHub] = useState(null);
+  useEffect(() => { bridge.hubInfo().then(setHub); return bridge.onHubInfo(setHub); }, []);
+  if (!hub || !hub.phoneUrl) return null;
+  return (
+    <div className={'iphone-join' + (compact ? ' compact' : '')}>
+      <QrCode text={hub.phoneUrl} size={compact ? 112 : 160} label="QR code for the iPhone test" />
+      <div className="phone-wait-text">
+        <b>{compact ? 'Adding an iPhone?' : 'iPhone: scan this with its camera'}</b>
+        <span>Tap the link that pops up: Safari opens the test and links to this hub. Wi-Fi or mobile data, either is fine. Allow the camera and microphone when it asks.</span>
+        {!hub.online && <span className="bad">This hub is offline right now, so iPhones can’t link.</span>}
+      </div>
+    </div>
+  );
+}
 
 // Hub start screen with "Phone / tablet" picked: plug it in -> tap Allow -> phone found
 // (name, details, locks, battery), then START. Also offers to carry on if the same phone
 // was unplugged part-way through.
-export default function PhoneConnect({ phones, phone, error, resume, onResume, onFresh, history }) {
-  if (error) return <div className="warn"><b>PHONE TOOLS</b><span>{error}</span></div>;
+export default function PhoneConnect({ phones, phone, error, resume, onResume, onFresh, history, setModel, model }) {
+  if (error && !phones.length) return <div className="warn"><b>PHONE TOOLS</b><span>{error}</span></div>;
   if (!phones.length) {
     return (
-      <div className="phone-wait">
-        <span className="dot wait" />
-        <div className="phone-wait-text">
-          <b>Plug the phone in with a USB cable</b>
-          <span>Android: turn on USB debugging first (Settings › About phone › tap Build number 7 times, then Settings › Developer options › USB debugging).</span>
+      <div className="phone-ways">
+        <div className="phone-wait">
+          <span className="dot wait" />
+          <div className="phone-wait-text">
+            <b>Android: plug it in with a USB cable</b>
+            <span>Turn on USB debugging first: Settings › About phone › tap Build number 7 times, then Settings › Developer options › USB debugging.</span>
+          </div>
         </div>
+        <IphoneJoin />
       </div>
     );
   }
+  if (phone && phone.kind === 'ios' && phone.details) return <IphoneFound phone={phone} model={model} setModel={setModel} resume={resume} onResume={onResume} onFresh={onFresh} />;
   if (phone && phone.state === 'unauthorized') {
     return (
       <div className="phone-wait">
@@ -84,6 +108,61 @@ export default function PhoneConnect({ phones, phone, error, resume, onResume, o
           ))}
         </div>
       )}
+      <IphoneJoin compact />
+    </div>
+  );
+}
+
+// An iPhone linked over the internet: Safari can't say the exact model or storage, so the tester picks
+function IphoneFound({ phone, model, setModel, resume, onResume, onFresh }) {
+  const d = phone.details;
+  const options = String(d.name || '').replace(/^iPhone /, '').split(' / ').map((n) => (n.startsWith('iPhone') ? n : 'iPhone ' + n));
+  const storage = (String(model || '').match(/\b(64|128|256|512)GB|\b1TB/) || [])[0] || '';
+  const name = String(model || '').replace(/\s*\b(64|128|256|512)GB|\s*\b1TB/, '').trim();
+  const pick = (n, st) => {
+    const m = [n, st].filter(Boolean).join(' ');
+    setModel(m);
+    bridge.phoneAction(phone.serial, 'edit', { name: n, storage: st });
+  };
+  const tile = (label, big, small, st) => (
+    <div className={'phone-tile ' + st}>
+      <span className="phone-tile-label">{label}</span>
+      <span className="phone-tile-big">{big}</span>
+      <span className="phone-tile-small">{small}</span>
+    </div>
+  );
+  return (
+    <div className="phone-found">
+      {resume && (
+        <div className="phone-resume">
+          <div className="phone-resume-text"><b>WELCOME BACK · SAME IPHONE</b><span>It dropped out during step {resume.step} of {resume.total}. Everything already answered is kept.</span></div>
+          <button type="button" className="btn primary" onClick={onResume}>CARRY ON FROM STEP {resume.step}</button>
+          <button type="button" className="btn" onClick={onFresh}>START AGAIN</button>
+        </div>
+      )}
+      <div className="detected">
+        <span className="dot" />
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span className="detected-name">{model || 'iPhone'}</span>
+          <span className="detected-sub">{d.ios ? `iOS ${d.ios} · ` : ''}linked with the hub code{phone.online ? '' : ' · not answering: is Safari still open?'}</span>
+        </div>
+        <span className="detected-tag">IPHONE LINKED</span>
+      </div>
+      <div className="iphone-pick">
+        <span className="side-label" style={{ paddingTop: 0 }}>WHICH MODEL? <small>Settings › General › About</small></span>
+        <div className="chip-row">
+          {options.map((n) => <button key={n} type="button" className={'chip button' + (name === n ? ' on' : '')} onClick={() => pick(n, storage)}>{n.toUpperCase()}</button>)}
+        </div>
+        <div className="chip-row">
+          {['64GB', '128GB', '256GB', '512GB', '1TB'].map((g) => <button key={g} type="button" className={'chip button' + (storage === g ? ' on' : '')} onClick={() => pick(name || options[0], g)}>{g}</button>)}
+        </div>
+      </div>
+      <div className="phone-tiles">
+        {tile('LOCKS', 'CHECK BY HAND', 'Find My and Apple Account: ticked off on the result page', 'meh')}
+        {tile('PARTS', 'ON THE PHONE', 'Settings › General › About › Parts and Service History', 'meh')}
+        {tile('BATTERY', 'ON THE PHONE', 'Settings › Battery › Battery Health', 'meh')}
+        {tile('LINK', phone.online ? 'LIVE' : 'WAITING', 'Over the internet, locked with the hub code', phone.online ? 'ok' : 'meh')}
+      </div>
     </div>
   );
 }

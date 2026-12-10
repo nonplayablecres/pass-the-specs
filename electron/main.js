@@ -308,6 +308,13 @@ ipcMain.handle('pts:factory-reset', async () => {
 
 // ---- The link between the two apps (see link.js) -------------------------------
 const link = require('./link');
+const relay = require('./relay');
+let hubCodeNow = '';
+let relayUp = false;
+const PHONE_PAGE = 'https://nonplayablecres.github.io/pass-the-specs/phone/';
+function hubInfo() {
+  return { ...link.hubCode(), name: os.hostname(), linkCode: hubCodeNow ? relay.showCode(hubCodeNow) : '', online: relayUp, phoneUrl: hubCodeNow ? `${PHONE_PAGE}#c=${hubCodeNow}` : '' };
+}
 const send = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send(channel, data); };
 function resultsFolder() { return path.join(dataFolder(), 'results'); }
 let hubLink = null;
@@ -317,19 +324,26 @@ let linkedNow = [];
 let linkNow = { status: 'off', hub: null };
 function startLink() {
   if (APP_KIND === 'hub') {
+    const saved = relay.hubCode(dataFolder());
+    hubCodeNow = saved.code;
     hubLink = link.startHub({
       resultsDir: resultsFolder(), name: os.hostname(), version: SHELL_VERSION, log,
+      code: saved.code, since: saved.since || '12h', saveSince: (id) => relay.saveHubSince(dataFolder(), id),
+      onRelayState: (up) => { relayUp = up; send('pts:hub-info', hubInfo()); },
+      onRelayOther: (msg) => phones && phones.fromRelay(msg),
       onLinked: (list) => { linkedNow = list; send('pts:linked', list); },
       onResult: (rec) => { finishReport(rec, 'Received by the hub').then(() => send('pts:result-added', { id: rec.id })); }
     });
-    // Reports that waited on a USB stick: picked up whenever a stick is plugged in
+    // Reports that waited on a USB stick: picked up whenever a stick is plugged in. Sticks that
+    // carry Pass the Specs also get the hub's code, so laptops run from them link by themselves.
     setInterval(() => {
       const n = link.importFromSticks(resultsFolder(), (rec) => { finishReport(rec, 'Brought to the hub on a USB stick').then(() => send('pts:result-added', { id: rec.id, from: 'usb' })); });
       if (n) log('Imported', n, 'report(s) from a USB stick');
+      relay.leaveCodeOnSticks(hubCodeNow, link.stickRoots());
     }, 15000);
-    // Phones and tablets on USB (Android)
+    // Phones and tablets: Android on USB, iPhones over the internet with the hub's code
     try {
-      phones = require('./phone').startPhones({ resultsDir: resultsFolder(), emit: send, log });
+      phones = require('./phone').startPhones({ resultsDir: resultsFolder(), emit: send, log, relaySend: (obj, opts) => hubLink.relaySend(obj, opts) });
     } catch (err) { log('phones', err.message); }
   } else if (APP_KIND === 'machine') {
     machineLink = link.startMachine({ stickDir: dataFolder(), log, onStatus: (st) => { linkNow = st; send('pts:link', st); } });
@@ -375,7 +389,15 @@ ipcMain.handle('pts:link-send', async (_e, { kind, payload }) => {
 ipcMain.handle('pts:linked', async () => linkedNow);
 ipcMain.handle('pts:phones', async () => (phones ? phones.list() : []));
 ipcMain.handle('pts:phone-action', async (_e, { serial, what, arg }) => (phones ? phones.action(serial, what, arg) : { ok: false, error: 'Phone tester only runs in the Hub' }));
-ipcMain.handle('pts:hub-info', async () => ({ ...link.hubCode(), name: os.hostname() }));
+ipcMain.handle('pts:hub-info', async () => hubInfo());
+// A new code, if the old one got out. Laptops linked with the old one stop being able to send.
+ipcMain.handle('pts:hub-new-code', async () => {
+  if (!hubLink) return hubInfo();
+  const s = relay.newHubCode(dataFolder());
+  hubCodeNow = s.code;
+  hubLink.newCode(s.code);
+  return hubInfo();
+});
 ipcMain.handle('pts:results', async () => link.listResults(resultsFolder()));
 
 app.whenReady().then(() => {

@@ -168,6 +168,16 @@ const LISTS = {
   microphone: MIC_CHECKS, keyboard: KEYBOARD_CHECKS, mouse: MOUSE_CHECKS, drive: DRIVE_CHECKS, gpu: GPU_CHECKS, midi: MIDI_CHECKS, phone: PHONE_CHECKS, computer: COMPUTER_CHECKS
 };
 
+// iPhone wording: a web page can't see an iPhone's buttons, light sensor or Face ID, so the
+// tester checks those by eye (still PASS / FAIL on the phone or here)
+export const IOS_PHONE = {
+  p01: { how: 'Volume up, volume down, the side button and the ring switch / Action button. Watch the screen for each one, then PASS or FAIL.' },
+  p04: { how: 'Flip the ring / silent switch, or hold the Action button: it buzzes each time.' },
+  p05: { how: 'With Auto-Brightness on, cup a hand over the top of the screen: it dims, then comes back. Proximity is checked in the call.' },
+  p10: { how: 'Tap CALL 123 on the iPhone, listen through the earpiece, cover the top while it rings (the screen should go black), then hang up and go back to Safari.' },
+  p11: { title: 'Face ID / Touch ID', how: 'Settings › Face ID (or Touch ID) & Passcode › set it up, lock the phone and unlock with it. “Face ID not available” means FAIL. Erasing the phone removes it.' }
+};
+
 export function checksFor(deviceType) {
   const dev = DEVICE_TYPES.find((d) => d.id === deviceType);
   if (!dev || !dev.list) return [];

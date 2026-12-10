@@ -1,19 +1,19 @@
 {
   "name": "pass-the-specs",
   "productName": "Pass the Specs",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Fast, guided device testing for the shop floor. Releases itself when this version number goes up.",
   "author": "Pass the Specs",
   "private": true,
   "main": "electron/main.js",
   "pts": {
     "githubRepo": "nonplayablecres/pass-the-specs",
-    "minShell": "0.2.0"
+    "minShell": "0.3.0"
   },
   "scripts": {
     "dev": "concurrently -k -n ui,app -c red,gray \"vite\" \"wait-on tcp:5173 && cross-env PTS_DEV=1 electron .\"",
     "dev:web": "vite",
-    "build:ui": "vite build && node scripts/zip-ui.js",
+    "build:ui": "vite build && node scripts/zip-ui.js && node scripts/copy-phone-page.js",
     "start": "npm run build:ui && electron .",
     "dist:hub": "npm run build:ui && node scripts/dist.js hub win",
     "dist:machine": "npm run build:ui && node scripts/dist.js machine win",

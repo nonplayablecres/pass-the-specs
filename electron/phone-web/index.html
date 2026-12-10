@@ -53,6 +53,15 @@
   .b-fail { min-height: 64px; background: transparent; color: var(--red-t); border: 2px solid var(--red); font-family: var(--cond); font-weight: 800; font-size: 28px; letter-spacing: 2px; }
   .b-pass { min-height: 64px; background: var(--green); color: #fff; border: 0; font-family: var(--cond); font-weight: 800; font-size: 28px; letter-spacing: 2px; }
   .b-pass.ready { box-shadow: 0 0 0 4px rgba(34,197,94,0.35); }
+  /* Same finish as the PC app: slightly rounded, soft top light, no flat blocks */
+  .skip, .again, .start, .b-fail, .b-pass { border-radius: 8px; -webkit-appearance: none; }
+  .skip { border-radius: 6px; border-color: #34343b; background: #18181b; }
+  .again { background: linear-gradient(180deg, #1f1f23, #19191c); border-color: #34343b; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); }
+  .start { background: linear-gradient(180deg, #ffffff, #e4e4e7); box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(0,0,0,0.4); }
+  .b-fail { background: rgba(227,18,28,0.06); border-color: rgba(227,18,28,0.75); }
+  .b-pass { background: linear-gradient(180deg, #19b04f, #138a3e); box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 4px 16px rgba(22,163,74,0.25); }
+  .b-pass.ready { box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 0 0 4px rgba(34,197,94,0.35); }
+  .skip:active, .again:active, .start:active, .b-fail:active, .b-pass:active { filter: brightness(0.9); }
   .hint { font-size: 12px; line-height: 16px; color: var(--muted); text-align: center; }
   .big-icon { display: flex; justify-content: center; padding: 24px 0; line-height: 0; }
   .centre { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
@@ -91,9 +100,21 @@
 <div id="app"><div class="wait-screen">Connecting to the PC…</div></div>
 <script>
 (() => {
-  const S = new URLSearchParams(location.search).get('s') || '';
+  // Two ways in: Android over the USB cable (served by the hub, ?s=serial), or an iPhone from the
+  // web with the hub's code after # (never sent to any server). iPhones talk to the hub through
+  // the relay, everything locked with the code.
+  const HASH = new URLSearchParams(location.hash.slice(1));
+  const CODE = (HASH.get('c') || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const REMOTE = CODE.length === 8;
+  const RELAY = (HASH.get('r') || 'https://ntfy.sh').replace(/\/$/, '');
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let S = new URLSearchParams(location.search).get('s') || '';
+  if (REMOTE) {
+    try { S = localStorage.getItem('pts-phone-id') || ''; } catch (e) { /* private mode */ }
+    if (!/^iphone-[a-z0-9]{8}$/.test(S)) { S = 'iphone-' + Math.random().toString(36).slice(2, 10).padEnd(8, '0'); try { localStorage.setItem('pts-phone-id', S); } catch (e) { /* fine */ } }
+  }
   const STEPS = ['buttons', 'display', 'camera', 'vibration', 'light', 'speakers', 'mic', 'frequency', 'movement', 'call', 'unlock'];
-  const NAMES = { buttons: 'Buttons', display: 'Display', camera: 'Camera', vibration: 'Vibration', light: 'Light + proximity', speakers: 'Speakers', mic: 'Microphone', frequency: 'Frequency', movement: 'Movement', call: 'Call', unlock: 'Fingerprint + face' };
+  const NAMES = { buttons: 'Buttons', display: 'Display', camera: 'Camera', vibration: 'Vibration', light: 'Light + proximity', speakers: 'Speakers', mic: 'Microphone', frequency: 'Frequency', movement: 'Movement', call: 'Call', unlock: IOS ? 'Face ID / Touch ID' : 'Fingerprint + face' };
   const app = document.getElementById('app');
   let details = null;
   let step = null;
@@ -101,7 +122,56 @@
   let cleanup = [];      // stops cameras, sounds and listeners when the step changes
   const keys = new Set();
 
-  const send = (msg) => fetch(`/phone/send?s=${encodeURIComponent(S)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) }).catch(() => {});
+  // ---------- Talking to the hub ----------
+  let relayKey = null; let relayTopic = '';
+  const ME = Math.random().toString(16).slice(2, 14);
+  async function relaySetup() {
+    const enc = new TextEncoder();
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('pts-topic:' + CODE)));
+    relayTopic = 'pts' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const base = await crypto.subtle.importKey('raw', enc.encode(CODE), 'PBKDF2', false, ['deriveKey']);
+    relayKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode('pts-relay-v1'), iterations: 100000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function seal(obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, relayKey, new TextEncoder().encode(JSON.stringify(obj))));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    let bin = ''; for (let i = 0; i < all.length; i += 0x8000) bin += String.fromCharCode.apply(null, all.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  async function unseal(text) {
+    try {
+      const b = Uint8Array.from(atob(String(text).trim()), (c) => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, relayKey, b.subarray(12))));
+    } catch (e) { return null; }
+  }
+  async function relayPost(obj, keep) {
+    const body = await seal({ ...obj, from: ME });
+    const big = body.length > 3500;
+    const headers = {};
+    if (!keep) headers.Cache = 'no';
+    if (big) headers.Filename = 'pts.bin';
+    return fetch(`${RELAY}/${relayTopic}`, { method: big ? 'PUT' : 'POST', headers, body }).catch(() => {});
+  }
+  const send = (msg) => (REMOTE
+    ? relayPost({ t: 'phone-send', id: S, body: msg }, msg.type === 'answer' || msg.type === 'photo')
+    : fetch(`/phone/send?s=${encodeURIComponent(S)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) }).catch(() => {}));
+
+  // What an iPhone is, from its screen size (Safari doesn't say the model). The tester can correct it on the hub.
+  function guessIphone() {
+    const w = Math.min(screen.width, screen.height); const hgt = Math.max(screen.width, screen.height); const r = Math.round(devicePixelRatio || 2);
+    const t = { '320x568x2': 'iPhone SE (1st gen)', '375x667x2': 'iPhone SE / 8', '414x736x3': 'iPhone 8 Plus', '375x812x3': 'iPhone X / XS / 11 Pro / 12 mini / 13 mini', '414x896x2': 'iPhone XR / 11', '414x896x3': 'iPhone XS Max / 11 Pro Max', '390x844x3': 'iPhone 12 / 13 / 14 / 16e', '428x926x3': 'iPhone 12 Pro Max / 13 Pro Max / 14 Plus', '393x852x3': 'iPhone 14 Pro / 15 / 15 Pro / 16', '430x932x3': 'iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus', '402x874x3': 'iPhone 16 Pro / 17 / 17 Pro', '440x956x3': 'iPhone 16 Pro Max / 17 Pro Max', '420x912x3': 'iPhone Air' };
+    const ios = (navigator.userAgent.match(/OS (\d+)_(\d+)/) || []).slice(1).join('.');
+    const name = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : (t[`${w}x${hgt}x${r}`] || 'iPhone');
+    return { brand: 'Apple', name, model: name, guess: name.includes('/'), ios, storage: '', imei: '', battery: null, features: { face: !/SE|8/.test(name), fingerprint: /SE|8/.test(name) } };
+  }
+
+  // One sound engine for the whole test, started by the first tap (iPhones only allow sound after a tap)
+  let AC = null;
+  const ctxNow = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (AC.state === 'suspended') AC.resume().catch(() => {}); return AC; };
+  ['touchend', 'click'].forEach((t) => document.addEventListener(t, () => ctxNow(), { passive: true }));
+  let motionOk = !(IOS && window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function');
+  const askMotion = () => { if (motionOk) return Promise.resolve(true); return DeviceMotionEvent.requestPermission().then((r) => { motionOk = r === 'granted'; if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); return motionOk; }).catch(() => false); };
   const answer = (status, detail) => { if (busy) return; busy = true; document.querySelectorAll('.b-pass,.b-fail,.skip').forEach((b) => { b.disabled = true; }); send({ type: 'answer', step, status, detail: detail || '' }); };
   const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
   const later = (fn, ms) => { const t = setTimeout(fn, ms); cleanup.push(() => clearTimeout(t)); };
@@ -125,12 +195,12 @@
   // ---------- Screens ----------
   function connected() {
     const d = details || {};
-    const chips = ['WI-FI', 'BLUETOOTH', d.features && d.features.gps ? 'GPS' : null, d.features && d.features.nfc ? 'NFC' : null, 'CHARGING'].filter(Boolean).map((c) => `<span class="chip">✓ ${c}</span>`).join('');
+    const chips = (IOS ? ['WI-FI OR MOBILE DATA', d.ios ? `iOS ${d.ios}` : null] : ['WI-FI', 'BLUETOOTH', d.features && d.features.gps ? 'GPS' : null, d.features && d.features.nfc ? 'NFC' : null, 'CHARGING']).filter(Boolean).map((c) => `<span class="chip">✓ ${c}</span>`).join('');
     render(`<div class="top"><div class="top-row"><span class="brand">☑ PASS THE SPECS</span></div></div>
       <div class="centre"><span class="mark pass" style="width:88px;height:88px"></span><h1>Connected</h1>
       <span class="sub">${d.name || 'This phone'} is linked to the PC.<br>These were checked already:</span><div class="chips">${chips}</div></div>
       <div class="answer"><button class="start" data-go>START TEST ▶</button><span class="hint">Or press Start on the PC · ${STEPS.length} steps, about 4 minutes</span></div>`);
-    app.querySelector('[data-go]').addEventListener('click', (e) => { e.target.disabled = true; send({ type: 'start' }); });
+    app.querySelector('[data-go]').addEventListener('click', (e) => { ctxNow(); askMotion(); e.target.disabled = true; send({ type: 'start' }); });
   }
 
   const SCREENS = {
@@ -185,12 +255,12 @@
           const first = await navigator.mediaDevices.getUserMedia({ video: true });
           first.getTracks().forEach((t) => t.stop());
         } catch (e) { app.querySelector('[data-lenses]').innerHTML = '<span class="lens">Camera blocked: allow it in the browser</span>'; return; }
-        const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
-        const backs = cams.filter((c) => /back|rear|environment/i.test(c.label));
+        const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && !/dual|triple|desk view/i.test(d.label));
+        const backs = cams.filter((c) => /back|rear|environment/i.test(c.label)).sort((a, b) => (/ultra|tele/i.test(a.label) ? 1 : 0) - (/ultra|tele/i.test(b.label) ? 1 : 0));
         const fronts = cams.filter((c) => /front|user/i.test(c.label));
         const order = [...backs, ...fronts, ...cams.filter((c) => !backs.includes(c) && !fronts.includes(c))];
         const others = order.filter((c) => !backs.includes(c) && !fronts.includes(c));
-        const names = order.map((c) => (fronts.includes(c) ? (fronts.length > 1 ? `FRONT ${fronts.indexOf(c) + 1}` : 'FRONT') : backs.indexOf(c) === 0 ? 'MAIN' : backs.includes(c) ? `BACK ${backs.indexOf(c) + 1}` : `CAMERA ${others.indexOf(c) + 1}`));
+        const names = order.map((c) => (fronts.includes(c) ? (fronts.length > 1 ? `FRONT ${fronts.indexOf(c) + 1}` : 'FRONT') : /ultra ?wide/i.test(c.label) ? 'ULTRA WIDE' : /tele/i.test(c.label) ? 'ZOOM' : backs.indexOf(c) === 0 ? 'MAIN' : backs.includes(c) ? `BACK ${backs.indexOf(c) + 1}` : `CAMERA ${others.indexOf(c) + 1}`));
         const chips = () => { app.querySelector('[data-lenses]').innerHTML = names.map((n, i) => `<span class="lens ${i < got.length ? 'done' : i === got.length ? 'now' : ''}">${i < got.length ? '✓ ' : ''}${n}</span>`).join('') + `<span class="lens ${got.length > order.length ? 'done' : got.length === order.length ? 'now' : ''}">FLASH</span>`; };
         chips();
         for (let i = 0; i < order.length; i++) {
@@ -239,6 +309,8 @@
     speakers() {
       render(top() + head('Listen', 'Plays through the bottom speaker by itself. The earpiece is checked in the call step.') + `<div class="body"><div class="big-icon"><svg width="160" height="128" viewBox="0 0 24 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l5-4v14l-5-4H3z" fill="#f4f4f5" stroke="#f4f4f5"/><path d="M15 7a4 4 0 010 6M18 4a8 8 0 010 12" stroke="#22c55e"/></svg></div><div class="rows">${row('spk', 'Bottom speaker', 'playing in a moment', 'now')}</div></div>` + bar({ again: '↻ PLAY AGAIN', note: 'Clear, no crackle? PASS' }));
       const run = async () => {
+        const c = ctxNow();
+        if (!c || c.state !== 'running') { setRow('spk', 'now', 'tap ↻ PLAY AGAIN to start the sound'); return; }
         setRow('spk', 'now', 'playing…');
         const heard = await toneAndListen([1000, 1600], 900);
         setRow('spk', heard ? 'pass' : 'now', heard ? 'heard by the mic' : 'didn’t hear it: listen yourself');
@@ -255,8 +327,8 @@
         let stream;
         try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { setRow('rec', 'fail', 'microphone blocked'); return; }
         cleanup.push(() => stream.getTracks().forEach((t) => t.stop()));
-        const ctx = new AudioContext(); cleanup.push(() => ctx.close());
-        const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);
+        const ctx = ctxNow(); if (!ctx) { setRow('rec', 'fail', 'no sound on this browser'); return; }
+        const an = ctx.createAnalyser(); an.fftSize = 512; const srcNode = ctx.createMediaStreamSource(stream); srcNode.connect(an); cleanup.push(() => srcNode.disconnect());
         const bars = [...app.querySelectorAll('[data-meter] span')];
         const buf = new Uint8Array(an.fftSize); let peak = 0;
         const tick = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); peak = Math.max(peak, m); bars.forEach((b, i) => { b.style.height = Math.max(8, Math.round(m * (0.4 + ((i * 7) % 10) / 12))) + 'px'; }); raf = requestAnimationFrame(tick); };
@@ -272,8 +344,8 @@
         const ok = peak > 6;
         setRow('rec', ok ? 'pass' : 'fail', ok ? 'playing it back' : 'nothing picked up');
         send({ type: 'live', step, data: { level: peak } });
-        const audio = new Audio(URL.createObjectURL(new Blob(parts, { type: rec.mimeType })));
-        audio.play().catch(() => {});
+        const blob = new Blob(parts, { type: rec.mimeType });
+        try { const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); const out = ctx.createBufferSource(); out.buffer = buf; out.connect(ctx.destination); out.start(); } catch (e) { new Audio(URL.createObjectURL(blob)).play().catch(() => {}); }
         if (ok) ready();
       };
       app.querySelector('[data-again]').addEventListener('click', run);
@@ -284,6 +356,8 @@
       const tones = [['LOW', 100], ['MEDIUM', 1000], ['HIGH', 8000], ['SUPER HIGH', 15000]];
       render(top() + head('Frequency', 'Four tones play by themselves, low to very high. The phone listens for each one.') + `<div class="body">${tones.map(([n, f]) => `<div class="tone" data-tone="${f}"><span class="mark"></span><span><b>${n}</b><small>${f >= 1000 ? f / 1000 + ' kHz' : f + ' Hz'}</small></span><span class="bar"><div></div></span></div>`).join('')}</div>` + bar({ again: '↻ PLAY TONES AGAIN', note: 'All heard? PASS · keep the room quiet' }));
       const run = async () => {
+        const c = ctxNow();
+        if (!c || c.state !== 'running') { app.querySelector('.hint').textContent = 'Tap ↻ PLAY TONES AGAIN to start the sound'; return; }
         const heard = [];
         for (const [, f] of tones) {
           const el = app.querySelector(`[data-tone="${f}"]`);
@@ -300,6 +374,11 @@
     },
 
     movement() {
+      if (!motionOk) {
+        render(top() + head('Roll the ball', 'The iPhone asks before a web page can use its motion sensors.') + `<div class="body"></div>` + bar({ start: 'ALLOW MOTION', note: 'Tap Allow when it asks' }));
+        app.querySelector('[data-start]').addEventListener('click', () => askMotion().then(() => { if (step === 'movement') SCREENS.movement(); }));
+        return;
+      }
       render(top() + head('Roll the ball', 'Tilt the phone to roll the ball into each corner. Then turn round once.') + `<div class="body"><div class="pad"><i style="left:36px;top:36px" data-c="0"></i><i style="right:36px;top:36px" data-c="1"></i><i style="left:36px;bottom:36px" data-c="2"></i><i style="right:36px;bottom:36px" data-c="3"></i><span class="ball"></span></div><div class="rows">${row('tilt', 'Tilt (accelerometer)', '0 of 4 corners', 'now')}${row('gyro', 'Turn (gyroscope)')}${row('compass', 'Compass', 'turn round once')}</div></div>` + bar({ note: 'All ticked? PASS' }));
       const corners = new Set(); let gyro = false; let start = null; let swept = 0; let last = null;
       const ball = app.querySelector('.ball');
@@ -313,8 +392,12 @@
         const r = e.rotationRate; if (!gyro && r && (Math.abs(r.alpha || 0) + Math.abs(r.beta || 0) + Math.abs(r.gamma || 0)) > 90) { gyro = true; setRow('gyro', 'pass', 'works'); check(); }
       };
       const orient = (e) => { if (e.alpha == null) return; if (start == null) start = e.alpha; if (last != null) { let d = e.alpha - last; if (d > 180) d -= 360; if (d < -180) d += 360; swept += Math.abs(d); } last = e.alpha; if (swept > 300) { setRow('compass', 'pass', 'works'); check(); } else setRow('compass', '', `${Math.round(swept)}° of 360°`); };
-      window.addEventListener('devicemotion', motion); window.addEventListener('deviceorientationabsolute', orient);
-      cleanup.push(() => { window.removeEventListener('devicemotion', motion); window.removeEventListener('deviceorientationabsolute', orient); });
+      // iPhones give the compass in webkitCompassHeading on the ordinary orientation event
+      const orientIos = (e) => orient({ alpha: e.webkitCompassHeading != null ? e.webkitCompassHeading : e.alpha });
+      const oName = IOS ? 'deviceorientation' : 'deviceorientationabsolute';
+      const oFn = IOS ? orientIos : orient;
+      window.addEventListener('devicemotion', motion); window.addEventListener(oName, oFn);
+      cleanup.push(() => { window.removeEventListener('devicemotion', motion); window.removeEventListener(oName, oFn); });
     },
 
     call() {
@@ -330,7 +413,42 @@
     }
   };
 
+  // iPhone: a web page can't see the buttons, the light sensor or Face ID, so the tester checks
+  // these by eye (still PASS / FAIL on the phone or the PC)
+  if (IOS) {
+    Object.assign(SCREENS, {
+      buttons() {
+        render(top() + head('Press each button', 'Volume up, volume down, the side button, then the ring switch or Action button.') +
+          `<div class="body"><div class="rows">${row('volup', 'Volume up', 'volume bar goes up')}${row('voldown', 'Volume down', 'volume bar goes down')}${row('power', 'Side button', 'screen goes off: unlock again')}${row('ring', 'Ring switch / Action button', 'buzzes, bell icon shows')}</div>
+          <span class="hint">An iPhone doesn’t let web pages see its buttons, so watch the screen for each one.</span></div>` + bar({ note: 'All worked? PASS' }));
+      },
+      vibration() {
+        render(top() + head('Did it buzz?', 'Flip the ring / silent switch, or press and hold the Action button. It buzzes each time.') + `<div class="body"><div class="big-icon"><svg width="160" height="160" viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v18H8z"/><path d="M4 8v8M20 8v8" stroke="#f59e0b"/><path d="M1.5 10.5v3M22.5 10.5v3" stroke="#f59e0b"/></svg></div></div>` + bar({ note: 'Felt it? PASS · nothing? FAIL' }));
+      },
+      light() {
+        render(top() + head('Cover the top', 'With Auto-Brightness on, cup your hand over the top of the screen: it dims, then brightens again.') + `<div class="body"><div class="rows">${row('light', 'Light sensor', 'screen dims under your hand')}${row('prox', 'Proximity sensor', 'checked in the call step')}</div><span class="hint">Auto-Brightness: Settings → Accessibility → Display & Text Size.</span></div>` + bar({ note: 'Dimmed and came back? PASS' }));
+      },
+      call() {
+        render(top() + head('Make a call', 'Tap CALL 123, listen through the earpiece, cover the top while it rings (the screen goes black), then hang up and come back to Safari.') + `<div class="body"><div class="rows">${row('conn', 'Call connects', '')}${row('prox', 'Screen goes black when covered', '')}</div></div>` + `<div class="answer"><a class="start" href="tel:123" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff">CALL 123</a><div class="pf"><button class="b-fail" data-a="fail">FAIL</button><button class="b-pass" data-a="pass">PASS</button></div><span class="hint">Heard it clearly? PASS · no SIM? SKIP</span></div>`);
+        app.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => answer(b.dataset.a)));
+      },
+      unlock() {
+        const d = details || {};
+        const touch = /SE|8/.test(d.name || '');
+        render(top() + head(touch ? 'Touch ID' : 'Face ID', `Settings → ${touch ? 'Touch ID' : 'Face ID'} & Passcode → set it up, then lock the phone and unlock it with ${touch ? 'your finger' : 'your face'}.`) + `<div class="body"><div class="rows">${row('fp', touch ? 'Touch ID set up' : 'Face ID set up', '')}${row('face', 'Unlocks with it', '')}</div><span class="hint">“Face ID is not available” means the sensor is faulty: FAIL. Erasing the phone at the end removes it.</span></div>` + bar({ note: 'Unlocked with it? PASS' }));
+      }
+    });
+  }
+
   function done() {
+    if (IOS) {
+      render(`<div class="top"><div class="top-row"><span class="brand">☑ PASS THE SPECS</span></div></div>
+        <div class="centre" style="flex:0 0 auto"><div class="stamp">DONE</div><span class="sub">All steps answered. Finish up on the PC.</span></div>
+        <div class="body"><span class="eyebrow" style="color:var(--amber)">Before it’s sold</span><div class="rows">
+        ${row('find', 'Find My turned off', 'Settings → your name → Find My')}${row('acc', 'Signed out of the Apple Account', 'Settings → your name → Sign Out')}${row('mdm', 'No company profile', 'Settings → General → VPN & Device Management')}${row('reset', 'Erase All Content and Settings', 'last, after the label')}</div></div>
+        <div class="answer"><span class="hint">You can close Safari now.</span></div>`);
+      return;
+    }
     render(`<div class="top"><div class="top-row"><span class="brand">☑ PASS THE SPECS</span></div></div>
       <div class="centre" style="flex:0 0 auto"><div class="stamp">DONE</div><span class="sub">All steps answered. Finish up on the PC.</span></div>
       <div class="body"><span class="eyebrow" style="color:var(--amber)">Before it’s sold</span><div class="rows">
@@ -343,9 +461,10 @@
   async function toneAndListen(freqs, ms) {
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { return false; }
-    const ctx = new AudioContext();
+    const ctx = ctxNow();
+    if (!ctx) { stream.getTracks().forEach((t) => t.stop()); return false; }
     const an = ctx.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0;
-    ctx.createMediaStreamSource(stream).connect(an);
+    const srcNode = ctx.createMediaStreamSource(stream); srcNode.connect(an);
     const data = new Float32Array(an.frequencyBinCount);
     const bin = (f) => Math.round(f / (ctx.sampleRate / an.fftSize));
     const level = (f) => { an.getFloatFrequencyData(data); let m = -200; for (let b = bin(f) - 2; b <= bin(f) + 2; b++) m = Math.max(m, data[b] || -200); return m; };
@@ -361,8 +480,8 @@
       if (best - base[i] > 18) heard += 1;
       await new Promise((r) => setTimeout(r, 120));
     }
+    srcNode.disconnect();
     stream.getTracks().forEach((t) => t.stop());
-    ctx.close();
     return heard === freqs.length;
   }
 
@@ -378,10 +497,9 @@
     else if (SCREENS[s]) SCREENS[s]();
     window.scrollTo(0, 0);
   }
-  const ev = new EventSource(`/phone/events?s=${encodeURIComponent(S)}`);
-  ev.onmessage = (e) => {
-    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m.type === 'hello') { details = m.details; show(m.step || null); }
+  let heard = false;
+  function onHub(m) {
+    if (m.type === 'hello') { heard = true; details = m.details; show(m.step || null); }
     else if (m.type === 'unknown') app.innerHTML = '<div class="wait-screen">Plug the phone into the hub PC.</div>';
     else if (m.type === 'goto') { if (m.step !== step || busy) show(m.step); }
     else if (m.type === 'key') { keys.add(m.key); onKey(); }
@@ -389,8 +507,31 @@
     else if (m.type === 'lux' && step === 'light') { setRow('light', m.changed ? 'pass' : 'now', m.lux == null ? 'the PC checks it' : `${m.lux} lux${m.changed ? ' · changed ✓' : ''}`); if (m.changed) ready(); }
     else if (m.type === 'callState' && step === 'call') { setRow('conn', m.state === 'connected' ? 'pass' : m.state === 'ringing' ? 'now' : '', m.state === 'connected' ? 'connected' : m.state === 'ringing' ? 'ringing…' : ''); if (m.state === 'connected') ready(); }
     else if (m.type === 'fp' && step === 'unlock') { if (m.count > 0) { setRow('fp', 'pass', `${m.count} finger added`); ready(); } }
-  };
-  ev.onerror = () => { if (!step) app.innerHTML = '<div class="wait-screen">Looking for the PC… keep the cable plugged in.</div>'; };
+  }
+  if (!REMOTE) {
+    const ev = new EventSource(`/phone/events?s=${encodeURIComponent(S)}`);
+    ev.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } onHub(m); };
+    ev.onerror = () => { if (!step) app.innerHTML = '<div class="wait-screen">Looking for the PC… keep the cable plugged in.</div>'; };
+  } else {
+    // iPhone: listen on the relay, say hello until the hub answers, then keep in touch
+    app.innerHTML = '<div class="wait-screen">Connecting to the hub…</div>';
+    relaySetup().then(() => {
+      const mine = guessIphone();
+      const hello = () => relayPost({ t: 'phone-hello', id: S, details: mine }, false);
+      const ev = new EventSource(`${RELAY}/${relayTopic}/sse?since=${Math.floor(Date.now() / 1000) - 5}`);
+      ev.onopen = () => hello();
+      ev.onmessage = async (e) => {
+        let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        if (m.event && m.event !== 'message') return;
+        const msg = await unseal(m.message);
+        if (!msg || msg.t !== 'phone' || msg.id !== S) return;
+        onHub(msg.msg || {});
+      };
+      ev.onerror = () => { if (!step) app.innerHTML = '<div class="wait-screen">Can’t reach the hub. Check this phone has internet (Wi-Fi or mobile data) and the hub app is open.</div>'; };
+      setInterval(() => { if (!heard) hello(); }, 5000);
+      setInterval(() => relayPost({ t: 'phone-ping', id: S }, false), 45000);
+    }).catch(() => { app.innerHTML = '<div class="wait-screen">This browser is too old. Update iOS and try again.</div>'; });
+  }
   // Stay awake while testing
   if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
 })();

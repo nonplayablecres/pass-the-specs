@@ -20,7 +20,7 @@ const MODEL_HINT = {
   controller: 'e.g. DualSense'
 };
 
-export default function Start({ phones = [], phone = null, phoneError = '', resume = null, onResume, onFresh, history = [], kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
+export default function Start({ phoneTabs = null, phones = [], phone = null, phoneError = '', resume = null, onResume, onFresh, history = [], kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
   const parsed = parseListing(listing);
   const info = scan.info;
   const current = DEVICE_TYPES.find((d) => d.id === device);
@@ -131,7 +131,10 @@ export default function Start({ phones = [], phone = null, phoneError = '', resu
         )}
 
         {current && current.id === 'phone' && (
-          <PhoneConnect phones={phones} phone={phone} error={phoneError} resume={resume} onResume={onResume} onFresh={onFresh} history={history} />
+          <>
+            {phoneTabs}
+            <PhoneConnect phones={phones} phone={phone} error={phoneError} resume={resume} onResume={onResume} onFresh={onFresh} history={history} model={model} setModel={setModel} />
+          </>
         )}
 
         {!isComputer && current && current.ready && current.id !== 'phone' && (

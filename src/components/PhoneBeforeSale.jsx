@@ -6,6 +6,32 @@ import { Mark } from './HubPanel.jsx';
 // re-checked over USB; USB debugging can be turned off from here (the last thing, as the hub loses
 // the phone straight after); the factory reset is done on the phone after the label is printed.
 export default function PhoneBeforeSale({ phone }) {
+  if (phone && phone.kind === 'ios') return <IphoneBeforeSale />;
+  return <AndroidBeforeSale phone={phone} />;
+}
+
+// iPhone: none of this can be read from a web page, so it's a checklist to tick off by hand
+function IphoneBeforeSale() {
+  const items = [
+    ['find', 'Find My turned off', 'Settings › your name › Find My › off. Otherwise Activation Lock stops the next owner.'],
+    ['acc', 'Signed out of the Apple Account', 'Settings › your name › Sign Out'],
+    ['mdm', 'No company profile', 'Settings › General › VPN & Device Management is empty'],
+    ['reset', 'Erase All Content and Settings', 'Settings › General › Transfer or Reset iPhone. Last, after the label.']
+  ];
+  const [ticked, setTicked] = useState({});
+  return (
+    <div className="sale-panel">
+      <span className="side-label" style={{ paddingTop: 0, color: '#f59e0b' }}>BEFORE IT’S SOLD · TICK EACH ONE</span>
+      {items.map(([id, text, sub]) => (
+        <button key={id} type="button" className="sale-row sale-tick" aria-pressed={!!ticked[id]} onClick={() => setTicked((t) => ({ ...t, [id]: !t[id] }))}>
+          <Mark st={ticked[id] ? 'pass' : 'warn'} size={20} /><span className="name">{text}</span><span className={'sub sub-' + (ticked[id] ? 'pass' : 'warn')}>{ticked[id] ? 'done' : sub}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function AndroidBeforeSale({ phone }) {
   const serial = phone && phone.serial;
   const [locks, setLocks] = useState(phone && phone.details ? phone.details.locks : null);
   const [checking, setChecking] = useState(false);

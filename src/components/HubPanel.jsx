@@ -33,19 +33,41 @@ export default function HubPanel() {
     bridge.hubInfo().then(setHub);
     const a = bridge.onLinked(setLinked);
     const b = bridge.onResultAdded(() => bridge.results().then(setResults));
-    return () => { a(); b(); };
+    const c = bridge.onHubInfo(setHub);
+    return () => { a(); b(); c(); };
   }, []);
   const today = results.filter((r) => isToday(r.finishedAt || r.savedAt));
   const passed = today.filter((r) => r.verdict === 'PASS').length;
   const failed = today.filter((r) => r.verdict === 'FAIL').length;
+  const [sure, setSure] = useState(false);
   return (
     <aside className="home-aside" aria-label="Linked machines">
+      {hub && hub.linkCode && (
+        <div className="side-card link-card">
+          <div className="side-head">
+            <span className="side-label" style={{ paddingTop: 0 }}>HUB CODE</span>
+            <span className={'online ' + (hub.online ? 'on' : 'off')}><i />{hub.online ? 'ONLINE' : 'OFFLINE'}</span>
+          </div>
+          <span className="link-code-big" aria-label={'Hub code ' + hub.linkCode.split('').join(' ')}>{hub.linkCode}</span>
+          <span className="side-note">{hub.online ? 'Type this on the laptop or Mac being tested. Same network as this PC? It links by itself.' : 'This PC can’t reach the internet right now. Laptops on the same network still link, and reports wait on the USB stick.'}</span>
+          {!sure ? (
+            <button type="button" className="link-btn small" onClick={() => setSure(true)}>New code…</button>
+          ) : (
+            <span className="new-code-ask">Only if the code got out: laptops mid-test with the old one stop sending.
+              <span style={{ display: 'flex', gap: 12 }}>
+                <button type="button" className="link-btn small danger" onClick={async () => { setHub(await bridge.hubNewCode()); setSure(false); }}>Make a new code</button>
+                <button type="button" className="link-btn small" onClick={() => setSure(false)}>Keep this one</button>
+              </span>
+            </span>
+          )}
+        </div>
+      )}
       <div className="side-card">
         <div className="side-head">
           <span className="side-title">LINKED MACHINES</span>
           <span className="pixel">{linked.length}</span>
         </div>
-        {linked.length === 0 && <span className="side-note">None right now. Open Pass the Specs on a laptop or Mac on this network and it shows up here by itself.</span>}
+        {linked.length === 0 && <span className="side-note">None right now. Open Pass the Specs on a laptop or Mac and type the hub code: it shows up here while it’s tested.</span>}
         {linked.map((m) => {
           const pct = m.done ? 100 : m.total ? Math.round((Math.min(m.step || 0, m.total) / m.total) * 100) : 0;
           const st = m.done ? (m.verdict === 'FAIL' ? 'fail' : 'pass') : 'now';
@@ -63,7 +85,6 @@ export default function HubPanel() {
             </div>
           );
         })}
-        {hub && hub.code && <span className="side-note">Laptop can’t find the hub? Type code <b>{hub.code}</b> on it ({hub.address}).</span>}
       </div>
       <div className="side-card">
         <span className="side-label" style={{ paddingTop: 0 }}>TODAY</span>

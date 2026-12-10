@@ -1,0 +1,34 @@
+#!/bin/bash
+# Pass the Specs for Mac, in one line. In Terminal:
+#   curl -fsSL nonplayablecres.github.io/pass-the-specs/mac | bash
+# With the hub's code, so it links straight away:
+#   curl -fsSL nonplayablecres.github.io/pass-the-specs/mac | bash -s K7P4-9XQ2
+#
+# Downloads the latest app to the Desktop, clears the "downloaded from the internet" flag
+# (the app isn't signed with an Apple developer account yet) and opens it. The Mac gets
+# erased after testing, so nothing needs tidying up.
+set -e
+URL="https://github.com/nonplayablecres/pass-the-specs/releases/latest/download/PassTheSpecs-mac-universal.zip"
+DIR="$HOME/Desktop/Pass the Specs"
+APP="$DIR/Pass the Specs.app"
+
+echo ""
+echo "  PASS THE SPECS · getting the Mac app"
+echo ""
+mkdir -p "$DIR"
+cd "$DIR"
+curl -fL --progress-bar -o pts.zip "$URL"
+rm -rf "$APP"
+ditto -x -k pts.zip .
+rm -f pts.zip
+xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+
+CODE="$(echo "${1:-}" | tr '[:lower:]' '[:upper:]' | tr -cd '0-9A-Z')"
+if [ ${#CODE} -eq 8 ]; then
+  mkdir -p "$DIR/pts-for-hub"
+  echo "${CODE:0:4}-${CODE:4:4}" > "$DIR/pts-for-hub/hub-code.txt"
+  echo "  Hub code saved: it links by itself."
+fi
+
+echo "  Opening it now. Say OK to anything it asks for (camera, microphone)."
+open "$APP"

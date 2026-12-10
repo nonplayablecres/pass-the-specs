@@ -15,6 +15,7 @@ import { bridge } from './lib/bridge.js';
 import { findByModel, findListing } from './lib/listing.js';
 import { resetDriveTest } from './tools/Drive.jsx';
 import PhoneBeforeSale from './components/PhoneBeforeSale.jsx';
+import PhoneTabs from './components/PhoneTabs.jsx';
 
 // 'diff' = spec differs from the listing: a warning, not a fault
 const DONE = ['pass', 'fail', 'na', 'diff'];
@@ -185,7 +186,9 @@ export default function App() {
   const [phoneError, setPhoneError] = useState('');
   const phoneSessions = useRef({}); // serial -> answers so far, if it was unplugged part-way
   const [history, setHistory] = useState([]);
-  const phoneSel = phones.find((p) => p.state === 'device') || phones[0] || null;
+  // Several phones at once: each keeps its own answers; the tabs switch between them
+  const [pickedSerial, setPickedSerial] = useState(null);
+  const phoneSel = phones.find((p) => p.serial === pickedSerial) || phones.find((p) => p.state === 'device') || phones[0] || null;
   const phoneSerial = phoneSel ? phoneSel.serial : null;
   useEffect(() => {
     if (kind !== 'hub') return undefined;
@@ -203,7 +206,7 @@ export default function App() {
   const phoneDetails = phoneSel && phoneSel.details;
   // The CeX listing is looked up from the phone's name and storage
   useEffect(() => {
-    if (device === 'phone' && phoneDetails && screenRef.current === 'start') setModel([phoneDetails.name, phoneDetails.storage].filter(Boolean).join(' '));
+    if (device === 'phone' && phoneDetails && screenRef.current === 'start') setModel(phoneDetails.guess ? '' : [phoneDetails.name, phoneDetails.storage].filter(Boolean).join(' '));
   }, [device, phoneDetails && phoneDetails.serial]); // eslint-disable-line react-hooks/exhaustive-deps
   // Open the test on the phone as soon as it's ready (it shows "Connected" with a Start button)
   useEffect(() => {
@@ -218,7 +221,7 @@ export default function App() {
   useEffect(() => {
     if (kind !== 'hub') return undefined;
     return bridge.onPhoneEvent((e) => {
-      if (e.type === 'start' && screenRef.current === 'start') { setDevice('phone'); start(); }
+      if (e.type === 'start') switchRef.current(e.serial, true);
       else if (e.type === 'devOff') bridge.phoneAction(e.serial, 'devOff');
     });
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -228,17 +231,38 @@ export default function App() {
     return bridge.onPhoneGone(({ serial }) => {
       if (device !== 'phone' || screenRef.current !== 'run' || serial !== phoneSerial) return;
       const done = Object.keys(manual).length;
-      phoneSessions.current[serial] = { manual, startedAt, step: done + 1, total: manualItems.length };
+      phoneSessions.current[serial] = { manual, startedAt, events, model, step: done + 1, total: manualItems.length, unplugged: true };
       newTest();
       setDevice('phone');
       setNotice('Phone unplugged. Plug it back in to carry on where you left off.');
     });
-  }, [kind, device, phoneSerial, manual, startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const resume = phoneSerial ? phoneSessions.current[phoneSerial] : null;
+  }, [kind, device, phoneSerial, manual, startedAt, events, model]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resume = phoneSerial && phoneSessions.current[phoneSerial] && phoneSessions.current[phoneSerial].unplugged ? phoneSessions.current[phoneSerial] : null;
+  const switchPhone = (serial, andStart) => {
+    if (serial === phoneSerial) { if (andStart && screenRef.current === 'start') { setDevice('phone'); start(); } return; }
+    if (device === 'phone' && phoneSerial && startedAt && (screen === 'run' || screen === 'result')) {
+      phoneSessions.current[phoneSerial] = { manual, startedAt, finishedAt, events, model, screen, step: Object.keys(manual).length + 1, total: manualItems.length };
+    }
+    setPickedSerial(serial);
+    const r = phoneSessions.current[serial];
+    if (r && !r.unplugged) {
+      delete phoneSessions.current[serial];
+      setDevice('phone'); setManual(r.manual); setStartedAt(r.startedAt); setFinishedAt(r.finishedAt || null); setEvents(r.events || []); setModel(r.model || '');
+      setJumpTo(null); setRunId((n) => n + 1); screenRef.current = r.screen; setScreen(r.screen);
+    } else {
+      newTest(); setDevice('phone');
+      if (andStart) start();
+    }
+  };
+  const switchRef = useRef(switchPhone);
+  switchRef.current = switchPhone;
+  const phoneTabs = kind === 'hub' && device === 'phone' && phones.length > 1 ? (
+    <PhoneTabs phones={phones} current={phoneSerial} sessions={phoneSessions.current} here={{ screen, done: Object.keys(manual).length, total: manualItems.length }} onPick={(sr) => switchPhone(sr)} />
+  ) : null;
   const resumePhone = () => {
     const r = phoneSessions.current[phoneSerial];
     delete phoneSessions.current[phoneSerial];
-    setManual(r.manual); setStartedAt(r.startedAt); setFinishedAt(null); setJumpTo(null); setRunId((n) => n + 1); setScreen('run');
+    setManual(r.manual); setStartedAt(r.startedAt); setFinishedAt(null); if (r.events) setEvents(r.events); setJumpTo(null); setRunId((n) => n + 1); setScreen('run');
   };
   // Finished: the phone shows its before-sale checklist
   useEffect(() => {
@@ -329,9 +353,10 @@ export default function App() {
       )}
 
       {screen !== 'start' && screen !== 'results' && <Header deviceLabel={deviceLabel} startedAt={startedAt} finishedAt={finishedAt} right={headerRight} version={appInfo.uiVersion} onHome={goHome} />}
+      {screen !== 'start' && screen !== 'results' && phoneTabs}
 
       {(screen === 'start' || screen === 'results') && (
-        <Start phones={phones} phone={phoneSel} phoneError={phoneError} resume={device === 'phone' ? resume : null} onResume={resumePhone} onFresh={() => { delete phoneSessions.current[phoneSerial]; setRunId((n) => n + 1); start(); }} history={history} kind={kind} page={screen === 'results' ? 'results' : 'start'} onPage={(p) => setScreen(p === 'results' ? 'results' : 'start')} link={link} copy={bridge.copy} machineLabel={isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : ''} colour={colour} setColour={setColour} scan={scan} detectedType={detectedType} title={title} specDiff={specDiff} device={device} setDevice={setDevice} model={model} setModel={setModel} listing={listing} setListing={setListing} boxId={boxId} setBoxId={setBoxId} counts={counts} onStart={start}
+        <Start phoneTabs={phoneTabs} phones={phones} phone={phoneSel} phoneError={phoneError} resume={device === 'phone' ? resume : null} onResume={resumePhone} onFresh={() => { delete phoneSessions.current[phoneSerial]; setRunId((n) => n + 1); start(); }} history={history} kind={kind} page={screen === 'results' ? 'results' : 'start'} onPage={(p) => setScreen(p === 'results' ? 'results' : 'start')} link={link} copy={bridge.copy} machineLabel={isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : ''} colour={colour} setColour={setColour} scan={scan} detectedType={detectedType} title={title} specDiff={specDiff} device={device} setDevice={setDevice} model={model} setModel={setModel} listing={listing} setListing={setListing} boxId={boxId} setBoxId={setBoxId} counts={counts} onStart={start}
           autoRows={rows.filter((r) => r.auto && r.status !== 'na')} version={appInfo.uiVersion} update={update}
           onRescan={() => runScan(false)} onReload={() => bridge.reload()} />
       )}

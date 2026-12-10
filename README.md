@@ -17,9 +17,36 @@ Everything is built from this one codebase as two apps:
 | Tests | Everything plugged into it: phones and tablets, controllers, monitors, headphones, mics, keyboards, mice, MIDI/DJ, graphics cards, drives | Only the machine it's running on (full test, including its graphics and its drive) |
 | Also | Results page (everything tested, including laptops' reports), live "Linked machines" | Sends its progress and report to the hub |
 
-**The link:** the hub listens on the shop network (ports 47800-47802). Pass the Specs finds it by itself when it starts. If the Wi-Fi blocks that, type the hub's code (shown on the hub's start screen) or just carry on: the report waits on the USB stick in `pts-for-hub` and the hub imports it when the stick is plugged into the hub. The first time the hub runs, Windows asks to allow it on the network: click **Allow**.
+### What to download (GitHub › Releases)
 
-**Phones (hub only):** Android over USB. The hub ships with Google's platform-tools (adb). On the phone: Settings › About phone › tap Build number 7 times, then Developer options › USB debugging on. Plug it in and tap Allow. The test then runs in the phone's own browser, nothing is installed on it. iPhone support is next.
+| File | For |
+|---|---|
+| `PassTheSpecsHub.exe` | The hub PC. Download once, keep it there. It updates itself. |
+| `PassTheSpecs.exe` | Windows laptops / desktops being tested. Put it on the USB stick. |
+| `PassTheSpecs-mac-universal.zip` | Macs / iMacs being tested. Unzip it onto the USB stick. |
+| `*-win-folder.zip` | The same two exes as plain folders, only if the single exe gets blocked. |
+| `pts-ui.zip` | Used by the apps to update themselves. Don't download it. |
+
+No USB stick? One line downloads and opens the latest app (also on https://nonplayablecres.github.io/pass-the-specs):
+
+- **Mac** (Terminal): `curl -fsSL nonplayablecres.github.io/pass-the-specs/mac | bash` (add `-s K7P4-9XQ2` after `bash` to link with the hub code straight away). Gets it past the "unidentified developer" block by itself.
+- **Windows** (PowerShell): `irm nonplayablecres.github.io/pass-the-specs/win | iex`. No "Windows protected your PC" warning this way.
+- On the USB stick, put `docs/Start Pass the Specs.command` next to the Mac app: double-click it if the Mac refuses to open the app.
+
+### The link between them
+
+- **The hub code** (e.g. `K7P4-9XQ2`) is on the hub's start screen. Type it on the laptop / Mac: they link over the internet, from any Wi-Fi, and the hub shows the machine live and receives its report. No Wi-Fi or network settings are changed anywhere.
+- It goes through ntfy.sh, a free public relay. Everything is locked with the code first (AES-256-GCM), so the relay only sees scrambled data. It keeps messages 12 hours, so a report sent while the hub was off arrives when it's back on. **New code…** on the hub makes a fresh one if the old one got out.
+- **From the USB stick it links by itself:** whenever a stick with Pass the Specs on it is plugged into the hub, the hub leaves its code on it (`pts-for-hub/hub-code.txt`).
+- **Same network as the hub?** Found automatically, no code (ports 47800-47802; the first time, Windows asks to allow the hub on the network: click **Allow**).
+- **No internet at all?** The report waits on the USB stick in `pts-for-hub` and the hub imports it when the stick is plugged into the hub.
+
+### Phones (hub only)
+
+- **Android:** over USB. The hub ships with Google's platform-tools (adb). On the phone: Settings › About phone › tap Build number 7 times, then Developer options › USB debugging on. Plug it in and tap Allow. The test runs in the phone's own browser, nothing is installed on it.
+- **iPhone:** scan the QR code on the hub's Phone screen with the iPhone's camera. Safari opens the test page from GitHub Pages (`docs/phone/`, proper https so the camera and microphone work) and links with the hub code, over Wi-Fi or mobile data. A web page can't see an iPhone's buttons, light sensor, Face ID or Find My, so those are PASS / FAIL by eye and a before-sale checklist. Pick the exact model and storage on the hub (Safari only gives the size family).
+- **Several at once:** plug in / scan as many as you like. A tab per phone at the top; each keeps its own answers, and pressing START on a phone brings its tab up.
+- **GitHub Pages must be on** for the iPhone page and the one-line installers: repo Settings › Pages › Deploy from a branch › `main` / `docs`.
 
 Which app a build is comes from `ptsKind` in its package.json, set by `scripts/dist.js` (`hub` or `machine`). Copies built before the split show the old all-in-one start screen. In the browser preview add `?hub` or `?machine` to the address (and `&phone` with `?hub` to pretend a phone is plugged in).
 

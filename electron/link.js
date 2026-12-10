@@ -7,13 +7,15 @@
 //                     talking to each other)? You can type the hub's code, and the report also
 //                     waits on the USB stick: the hub imports it when the stick is plugged in there.
 //
-// Only plain JSON over the local network, port 47800 (and 47801 to find each other).
+// Same network: plain JSON over the local network, port 47800 (and 47801 to find each other).
+// Different networks: the hub's code, over the internet, locked with that code (relay.js).
 
 const dgram = require('dgram');
 const http = require('http');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+const relay = require('./relay');
 
 const PORT = 47800;
 const FIND = 47801;
@@ -89,10 +91,35 @@ function request(address, port, method, route, body, timeout = 3000) {
 
 // ---- Hub ----------------------------------------------------------------------
 
-function startHub({ resultsDir, name, version, onLinked, onResult, log = () => {} }) {
+function startHub({ resultsDir, name, version, onLinked, onResult, code, since, saveSince, onRelayState = () => {}, onRelayOther = () => {}, log = () => {} }) {
   const machines = new Map(); // laptops being tested, by test id
   const list = () => [...machines.values()].sort((a, b) => b.seen - a.seen);
   const changed = () => onLinked(list());
+  const gotProgress = (b, from) => { machines.set(safeId(b.id), { ...b, id: safeId(b.id), from, seen: Date.now() }); changed(); };
+  const gotReport = (b) => {
+    const rec = saveResult(resultsDir, { ...b, source: b.source || 'laptop' });
+    const m = machines.get(rec.id);
+    machines.set(rec.id, { ...(m || {}), id: rec.id, machine: rec.title || rec.device, tester: rec.tester, verdict: rec.verdict, done: true, seen: Date.now() });
+    changed();
+    onResult(rec);
+    return rec;
+  };
+
+  // Over the internet with the hub's code
+  let ch = null;
+  const openRelay = (c) => {
+    if (ch) ch.stop();
+    ch = relay.channel(c, {
+      since, saveSince, log, onState: onRelayState,
+      onMessage: async (msg) => {
+        if (msg.t === 'hello') return ch.send({ t: 'hi', to: msg.from, name, version }, { keep: false });
+        if (msg.t === 'progress') return gotProgress(msg.payload || {}, 'code');
+        if (msg.t === 'report') { const rec = gotReport(msg.payload || {}); return ch.send({ t: 'ack', to: msg.from, id: rec.id }); }
+        return onRelayOther(msg);
+      }
+    });
+  };
+  if (code) openRelay(code);
 
   const server = http.createServer(async (req, res) => {
     const reply = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
@@ -100,17 +127,11 @@ function startHub({ resultsDir, name, version, onLinked, onResult, log = () => {
       if (req.method === 'GET' && req.url === '/pts/hello') return reply(200, { app: 'pts-hub', name, version });
       if (req.method === 'POST' && req.url === '/pts/progress') {
         const b = await readBody(req, 64 * 1024);
-        machines.set(safeId(b.id), { ...b, id: safeId(b.id), from: req.socket.remoteAddress, seen: Date.now() });
-        changed();
+        gotProgress(b, req.socket.remoteAddress);
         return reply(200, { ok: true });
       }
       if (req.method === 'POST' && req.url === '/pts/report') {
-        const b = await readBody(req);
-        const rec = saveResult(resultsDir, { ...b, source: b.source || 'laptop' });
-        const m = machines.get(rec.id);
-        machines.set(rec.id, { ...(m || {}), id: rec.id, machine: rec.title || rec.device, tester: rec.tester, verdict: rec.verdict, done: true, seen: Date.now() });
-        changed();
-        onResult(rec);
+        const rec = gotReport(await readBody(req));
         return reply(200, { ok: true, id: rec.id });
       }
       return reply(404, { ok: false });
@@ -141,19 +162,23 @@ function startHub({ resultsDir, name, version, onLinked, onResult, log = () => {
     changed();
   }, 60 * 1000);
 
-  return { list, stop: () => { server.close(); udp.close(); } };
+  return { list, relaySend: (obj, opts) => (ch ? ch.send(obj, opts) : Promise.resolve(false)), relayUp: () => !!(ch && ch.isUp()), newCode: openRelay, stop: () => { server.close(); udp.close(); if (ch) ch.stop(); } };
 }
 
 // Reports that waited on a USB stick: the hub looks for a "pts-for-hub" folder on any stick
 // plugged into it (at the top, or one folder down next to the app), imports them and moves
 // them into "sent".
-function importFromSticks(resultsDir, onResult, only) {
-  const roots = only ? [...only] : [];
-  if (only) { /* given (tests) */ } else if (process.platform === 'win32') {
+function stickRoots() {
+  const roots = [];
+  if (process.platform === 'win32') {
     for (const l of 'DEFGHIJKLMNOPQRSTUVWXYZ') { const r = l + ':\\'; try { if (fs.existsSync(r)) roots.push(r); } catch { /* not ready */ } }
   } else if (process.platform === 'darwin') {
     try { for (const v of fs.readdirSync('/Volumes')) roots.push(path.join('/Volumes', v)); } catch { /* none */ }
   }
+  return roots;
+}
+function importFromSticks(resultsDir, onResult, only) {
+  const roots = only ? [...only] : stickRoots();
   let count = 0;
   for (const root of roots) {
     const places = [path.join(root, STICK_FOLDER)];
@@ -178,7 +203,9 @@ function importFromSticks(resultsDir, onResult, only) {
 // ---- Pass the Specs (laptop) ----------------------------------------------------
 
 function startMachine({ stickDir, onStatus, log = () => {} }) {
-  let hub = null; // { address, port, name }
+  let hub = null; // { address, port, name } on the same network, or { name, via: 'code' } over the internet
+  let ch = null;  // the internet link, once a code is typed (or found on the USB stick)
+  const acks = new Map();
   let status = 'searching';
   const started = Date.now();
   const set = (s) => { status = s; onStatus({ status, hub }); };
@@ -186,7 +213,7 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
   const udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   udp.on('message', (msg, rinfo) => {
     const m = String(msg).match(/^PTS-HUB (.*)$/);
-    if (!m || hub) return;
+    if (!m || (hub && !hub.via)) return;
     try {
       const info = JSON.parse(m[1]);
       hub = { address: rinfo.address, port: info.port || PORT, name: info.name || 'Hub' };
@@ -197,7 +224,8 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
   udp.bind(() => { try { udp.setBroadcast(true); } catch { /* ignore */ } });
 
   const shout = () => {
-    if (hub) return;
+    if (hub && !hub.via) return;
+    if (process.env.PTS_NO_LAN) return; // tests: the internet route only
     const msg = Buffer.from(ASK);
     const targets = new Set(['255.255.255.255', ...localNets().map((n) => n.broadcast)]);
     for (const t of targets) udp.send(msg, FIND, t, () => {});
@@ -208,13 +236,37 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
 
   // Still linked? Check now and then; if the hub went away, start looking again
   setInterval(async () => {
-    if (!hub) return;
+    if (!hub || hub.via) return;
     const r = await request(hub.address, hub.port, 'GET', '/pts/hello');
-    if (!r.ok) { hub = null; set('searching'); }
+    if (!r.ok) { hub = null; set(ch ? 'connecting' : 'searching'); if (ch) ch.send({ t: 'hello' }, { keep: false }); }
   }, 20000);
 
-  // The hub's code typed by hand: the last number of its address, or the whole address
+  // The hub's code: 8 characters (works from any network with internet), or the old
+  // last-number-of-its-address / whole address (same network only)
+  function useRelay(code) {
+    if (ch) ch.stop();
+    return new Promise((resolve) => {
+      let answered = false;
+      ch = relay.channel(code, {
+        since: 'all', log,
+        onState: (upNow) => { if (upNow) ch.send({ t: 'hello' }, { keep: false }); else if (hub && hub.via) { hub = null; set('connecting'); } },
+        onMessage: (msg) => {
+          if (msg.to && msg.to !== ch.me) return;
+          if (msg.t === 'hi') {
+            if (!hub || hub.via) { hub = { name: msg.name || 'Hub', via: 'code' }; set('linked'); }
+            if (!answered) { answered = true; resolve({ ok: true, hub }); }
+          } else if (msg.t === 'ack' && acks.has(msg.id)) { acks.get(msg.id)(); acks.delete(msg.id); }
+        }
+      });
+      if (!hub) set('connecting');
+      setTimeout(() => { if (!answered) { answered = true; resolve({ ok: false, error: 'The hub didn’t answer. Check the code, and that the hub app is open and online.' }); if (!hub) set('not-found'); } }, 15000);
+    });
+  }
+  const fromStick = relay.codeOnStick(stickDir);
+  if (fromStick) setTimeout(() => { if (!hub) useRelay(fromStick); }, 3000); // same network wins if it's quick
+
   async function useCode(code) {
+    if (relay.isCode(code)) return useRelay(relay.cleanCode(code));
     const c = String(code || '').trim();
     const tries = /^\d{1,3}(\.\d{1,3}){3}$/.test(c) ? [c] : /^\d{1,3}$/.test(c) ? localNets().map((n) => n.address.split('.').slice(0, 3).concat(c).join('.')) : [];
     for (const address of tries) {
@@ -225,7 +277,27 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
   }
 
   // Progress goes to the hub if it's there; the finished report also waits on the USB stick if not
+  let lastProgress = 0;
+  let progressTimer = null;
   async function send(kind, payload) {
+    if (hub && hub.via && ch) {
+      // Over the internet: progress at most every 8 s (the relay has a rate limit);
+      // the report also waits on the USB stick until the hub says it has it
+      if (kind !== 'report') {
+        clearTimeout(progressTimer);
+        const wait = Math.max(0, lastProgress + 8000 - Date.now());
+        progressTimer = setTimeout(() => { lastProgress = Date.now(); ch.send({ t: 'progress', payload }, { keep: false }); }, wait);
+        return { ok: true };
+      }
+      const file = toStick(payload);
+      const got = new Promise((resolve) => { acks.set(safeId(payload.id), () => resolve(true)); setTimeout(() => resolve(false), 25000); });
+      const posted = await ch.send({ t: 'report', payload });
+      if (posted && await got) {
+        if (file) { try { fs.unlinkSync(file); } catch { /* gone */ } }
+        return { ok: true, sent: true, hub: hub.name };
+      }
+      return file ? { ok: true, sent: false, waiting: file, queued: posted } : { ok: false };
+    }
     if (hub) {
       const r = await request(hub.address, hub.port, 'POST', kind === 'report' ? '/pts/report' : '/pts/progress', payload, kind === 'report' ? 15000 : 3000);
       if (r.ok) {
@@ -234,18 +306,23 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
       }
     }
     if (kind !== 'report') return { ok: false };
+    const file = toStick(payload);
+    return file ? { ok: true, sent: false, waiting: file } : { ok: false };
+  }
+  function toStick(payload) {
     try {
       const dir = path.join(stickDir, STICK_FOLDER);
       fs.mkdirSync(dir, { recursive: true });
       const file = path.join(dir, safeId(payload.id) + '.json');
       fs.writeFileSync(file, JSON.stringify(payload, null, 1), 'utf8');
-      return { ok: true, sent: false, waiting: file };
+      return file;
     } catch (err) {
-      return { ok: false, error: err.message };
+      log('stick', err.message);
+      return '';
     }
   }
 
-  return { status: () => ({ status, hub }), useCode, send, stop: () => { clearInterval(timer); udp.close(); } };
+  return { status: () => ({ status, hub }), useCode, send, stop: () => { clearInterval(timer); udp.close(); if (ch) ch.stop(); } };
 }
 
-module.exports = { startHub, startMachine, importFromSticks, saveResult, listResults, hubCode, PORT };
+module.exports = { stickRoots, startHub, startMachine, importFromSticks, saveResult, listResults, hubCode, PORT };

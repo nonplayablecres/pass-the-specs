@@ -1,0 +1,17 @@
+# Pass the Specs for Windows, in one line. In PowerShell (Start › type PowerShell › Enter):
+#   irm nonplayablecres.github.io/pass-the-specs/win | iex
+#
+# Downloads the latest PassTheSpecs.exe to the Desktop and opens it, without the
+# "Windows protected your PC" warning a browser download gets. The laptop is reset after
+# testing, so nothing needs tidying up.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$dir = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Pass the Specs'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$exe = Join-Path $dir 'PassTheSpecs.exe'
+Write-Host ''
+Write-Host '  PASS THE SPECS · getting the Windows app (about 70 MB)'
+Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/nonplayablecres/pass-the-specs/releases/latest/download/PassTheSpecs.exe' -OutFile $exe
+Unblock-File -Path $exe
+Write-Host '  Opening it now. Say Yes if Windows asks to let it make changes (it reads the hardware).'
+Start-Process -FilePath $exe

@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('pts', {
   linkSend: (kind, payload) => ipcRenderer.invoke('pts:link-send', { kind, payload }),
   linked: () => ipcRenderer.invoke('pts:linked'),
   hubInfo: () => ipcRenderer.invoke('pts:hub-info'),
+  hubNewCode: () => ipcRenderer.invoke('pts:hub-new-code'),
+  onHubInfo: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:hub-info', h); return () => ipcRenderer.removeListener('pts:hub-info', h); },
   results: () => ipcRenderer.invoke('pts:results'),
   openFolder: () => ipcRenderer.invoke('pts:open-folder'),
   onLink: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:link', h); return () => ipcRenderer.removeListener('pts:link', h); },

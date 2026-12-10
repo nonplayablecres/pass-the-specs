@@ -236,11 +236,12 @@ export const bridge = {
   async linkStatus() {
     if (hasShell && window.pts.linkStatus) return window.pts.linkStatus();
     const q = window.location.search;
-    return /machine/.test(q) ? (/nohub/.test(q) ? { status: 'not-found', hub: null } : { status: 'linked', hub: { name: 'MAIN-PC', address: '192.168.1.20' } }) : { status: 'off', hub: null };
+    return /machine/.test(q) ? (/nohub/.test(q) ? { status: 'not-found', hub: null } : /bycode/.test(q) ? { status: 'linked', hub: { name: 'MAIN-PC', via: 'code' } } : { status: 'linked', hub: { name: 'MAIN-PC', address: '192.168.1.20' } }) : { status: 'off', hub: null };
   },
   async linkCode(code) {
     if (hasShell && window.pts.linkCode) return window.pts.linkCode(code);
-    return /^\d+$/.test(String(code)) ? { ok: true, hub: { name: 'MAIN-PC' } } : { ok: false };
+    await new Promise((r) => setTimeout(r, 900));
+    return String(code).replace(/[^0-9a-z]/gi, '').length === 8 ? { ok: true, hub: { name: 'MAIN-PC', via: 'code' } } : { ok: false, error: 'The hub didn’t answer. Check the code, and that the hub app is open and online.' };
   },
   async linkSend(kind, payload) {
     if (hasShell && window.pts.linkSend) return window.pts.linkSend(kind, payload);
@@ -260,8 +261,13 @@ export const bridge = {
   },
   async hubInfo() {
     if (hasShell && window.pts.hubInfo) return window.pts.hubInfo();
-    return { code: '20', address: '192.168.1.20', name: 'MAIN-PC' };
+    return { code: '20', address: '192.168.1.20', name: 'MAIN-PC', linkCode: 'K7P4-9XQ2', online: !/offline/.test(window.location.search), phoneUrl: 'https://nonplayablecres.github.io/pass-the-specs/phone/#c=K7P49XQ2' };
   },
+  async hubNewCode() {
+    if (hasShell && window.pts.hubNewCode) return window.pts.hubNewCode();
+    return { code: '20', address: '192.168.1.20', name: 'MAIN-PC', linkCode: 'W3MD-8RTA', online: true, phoneUrl: 'https://nonplayablecres.github.io/pass-the-specs/phone/#c=W3MD8RTA' };
+  },
+  onHubInfo(fn) { return hasShell && window.pts.onHubInfo ? window.pts.onHubInfo(fn) : () => {}; },
   async results() {
     if (hasShell && window.pts.results) return window.pts.results();
     let mine = [];
@@ -287,7 +293,10 @@ export const bridge = {
     const q = window.location.search;
     if (!/[?&]phone/.test(q)) return [];
     if (/allow/.test(q)) return [{ serial: 'R5CW30GSGNV', state: 'unauthorized', usbModel: 'SM S911B', details: null }];
-    return [{ serial: 'R5CW30GSGNV', state: 'device', usbModel: 'SM S911B', opened: true, details: MOCK_PHONE }];
+    const iphone = { serial: 'iphone-k2j9x0aa', state: 'device', kind: 'ios', online: true, opened: true, details: { ok: true, brand: 'Apple', name: 'iPhone 14 Pro / 15 / 15 Pro / 16', model: 'iPhone 14 Pro / 15 / 15 Pro / 16', guess: true, ios: '18.6', storage: '', imei: '', hwSerial: 'iphone-k2j9x0aa', locks: [], features: {}, battery: null } };
+    if (/iphone/.test(q) && !/two/.test(q)) return [iphone];
+    const android = { serial: 'R5CW30GSGNV', state: 'device', usbModel: 'SM S911B', opened: true, kind: 'android', online: true, details: MOCK_PHONE };
+    return /two/.test(q) ? [android, iphone] : [android];
   },
   async phoneAction(serial, what, arg) {
     if (hasShell && window.pts.phoneAction) return window.pts.phoneAction(serial, what, arg);
