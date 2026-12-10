@@ -73,7 +73,7 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
 }
 
 // rows: every check with { id, title, status, detail, note, auto }
-export default function Result({ kind, sent, link, extra, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
+export default function Result({ kind, sent, link, extra, onReportData, onEvent, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
   const [copied, setCopied] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -128,6 +128,7 @@ export default function Result({ kind, sent, link, extra, info, colour, deviceTy
   // Keep a copy of the report on the USB stick (reports folder), updated as things change
   useEffect(() => {
     if (onReportText) onReportText(text);
+    if (onReportData) onReportData({ pdfHtml: buildHtml(), tester: tester.trim(), grade: chosen ? chosen.grade : '', sell: chosen ? chosen.sell : null, cash: chosen ? chosen.cash : null, listing: chosen ? chosen.boxName : '' });
     if (!bridge.inShell) return undefined;
     // One file per test: if the name changes (test order typed in), the old file is replaced
     const t = setTimeout(async () => {
@@ -136,19 +137,21 @@ export default function Result({ kind, sent, link, extra, info, colour, deviceTy
       setSaved(res);
     }, 800);
     return () => clearTimeout(t);
-  }, [text, reportName, onReportText]);
+  }, [text, reportName, onReportText, tester, boxId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Full PDF report (same layout as the store's device reports), saved next to the text one
   const [pdf, setPdf] = useState(null); // null | 'saving' | { ok, file, error }
-  const makePdf = async () => {
-    setPdf('saving');
-    const html = reportHtml({
+  const buildHtml = () => reportHtml({
       info: info || { serial }, rows, title, deviceName, deviceType, testOrder, boxId, colour,
       listing: chosen ? chosen.boxName : '', tester: tester.trim(), grade: chosen ? chosen.grade : '', sell: chosen ? chosen.sell : null,
       notes: notes.map((r) => `${r.title}: ${r.note}`).join(' · '), version, finishedAt, elapsedText: formatTime(elapsed),
       session: sessionId(serial, startedAt), fileName: reportName
     });
+  const makePdf = async () => {
+    setPdf('saving');
+    const html = buildHtml();
     const res = await bridge.savePdf(reportName, html);
+    if (res && res.ok && onEvent) onEvent('PDF report saved');
     setPdf(res);
     return res;
   };
@@ -265,7 +268,7 @@ export default function Result({ kind, sent, link, extra, info, colour, deviceTy
             </label>
           )}
           <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={doCopy}>{copied ? 'COPIED ✓' : 'COPY NOTES'}</button>
-          <button type="button" className="btn" onClick={() => window.print()} disabled={!boxId}>PRINT LABEL</button>
+          <button type="button" className="btn" onClick={() => { window.print(); if (onEvent) onEvent(`Label printed${chosen ? ` (grade ${chosen.grade})` : ''}`); }} disabled={!boxId}>PRINT LABEL</button>
           {bridge.hasPdf && (pdf && pdf.ok && bridge.inShell
             ? <button type="button" className="btn" onClick={() => bridge.openReport(pdf.file)}>OPEN PDF REPORT ↗</button>
             : <button type="button" className="btn" onClick={makePdf} disabled={pdf === 'saving'}>{pdf === 'saving' ? 'SAVING PDF…' : 'SAVE PDF REPORT'}</button>)}

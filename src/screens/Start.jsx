@@ -46,7 +46,7 @@ export default function Start({ phones = [], phone = null, phoneError = '', resu
           {kind === 'hub' && (
             <button type="button" className={'home-link' + (page === 'results' ? ' on' : '')} aria-current={page === 'results' ? 'page' : undefined} onClick={() => onPage('results')}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 12l2 2 4-4" /></svg>
-              Results
+              Reports
             </button>
           )}
           {isComputer && (

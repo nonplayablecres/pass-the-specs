@@ -187,7 +187,7 @@ ipcMain.handle('pts:save-report', async (_e, { name, text, replaces }) => {
   try {
     const dir = path.join(dataFolder(), 'reports');
     fs.mkdirSync(dir, { recursive: true });
-    const safe = String(name || 'report').replace(/[^a-z0-9_.-]+/gi, '_').slice(0, 80);
+    const safe = safeName(name);
     const file = path.join(dir, safe + '.txt');
     fs.writeFileSync(file, String(text), 'utf8');
     // Renamed (e.g. test order number added): remove this test's previous file. Only ever inside the reports folder.
@@ -230,13 +230,16 @@ ipcMain.handle('pts:touch-id', async (_e, action) => {
 });
 
 // Saves the full report page as a PDF in the reports folder, from HTML the screens built
-ipcMain.handle('pts:save-pdf', async (_e, { name, html }) => {
+// Report file names: "2026-12-10 1431 Dell Latitude 5420 ET1014002" (dated, readable, safe on any drive)
+function safeName(name) {
+  return String(name || 'report').replace(/[^a-z0-9 _.()-]+/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'report';
+}
+async function htmlToPdf(name, html) {
   let pdfWin = null;
   try {
     const dir = path.join(dataFolder(), 'reports');
     fs.mkdirSync(dir, { recursive: true });
-    const safe = String(name || 'report').replace(/[^a-z0-9_.-]+/gi, '_').slice(0, 80);
-    const file = path.join(dir, safe + '.pdf');
+    const file = path.join(dir, safeName(name) + '.pdf');
     pdfWin = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
     await pdfWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html)));
     const pdf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'none' } });
@@ -247,10 +250,17 @@ ipcMain.handle('pts:save-pdf', async (_e, { name, html }) => {
   } finally {
     if (pdfWin && !pdfWin.isDestroyed()) pdfWin.destroy();
   }
+}
+ipcMain.handle('pts:save-pdf', async (_e, { name, html }) => htmlToPdf(name, html));
+ipcMain.handle('pts:open-folder', async () => {
+  const dir = path.join(dataFolder(), 'reports');
+  fs.mkdirSync(dir, { recursive: true });
+  const err = await shell.openPath(dir);
+  return { ok: !err, folder: dir };
 });
 // Opens a saved report (only files inside the reports folder)
 ipcMain.handle('pts:open-report', async (_e, file) => {
-  const dir = path.resolve(path.join(dataFolder(), 'reports'));
+  const dir = path.resolve(path.join(dataFolder(), 'reports')); // only ever opens files in the reports folder
   if (typeof file !== 'string' || path.dirname(path.resolve(file)) !== dir) return { ok: false };
   const err = await shell.openPath(file);
   return { ok: !err, error: err || undefined };
@@ -310,11 +320,11 @@ function startLink() {
     hubLink = link.startHub({
       resultsDir: resultsFolder(), name: os.hostname(), version: SHELL_VERSION, log,
       onLinked: (list) => { linkedNow = list; send('pts:linked', list); },
-      onResult: (rec) => send('pts:result-added', { id: rec.id })
+      onResult: (rec) => { finishReport(rec, 'Received by the hub').then(() => send('pts:result-added', { id: rec.id })); }
     });
     // Reports that waited on a USB stick: picked up whenever a stick is plugged in
     setInterval(() => {
-      const n = link.importFromSticks(resultsFolder(), (rec) => send('pts:result-added', { id: rec.id, from: 'usb' }));
+      const n = link.importFromSticks(resultsFolder(), (rec) => { finishReport(rec, 'Brought to the hub on a USB stick').then(() => send('pts:result-added', { id: rec.id, from: 'usb' })); });
       if (n) log('Imported', n, 'report(s) from a USB stick');
     }, 15000);
     // Phones and tablets on USB (Android)
@@ -325,13 +335,41 @@ function startLink() {
     machineLink = link.startMachine({ stickDir: dataFolder(), log, onStatus: (st) => { linkNow = st; send('pts:link', st); } });
   }
 }
+// A report has arrived (or been saved on the hub): make its PDF here, note when, keep it tidy
+const pdfQueue = {};
+async function finishReport(rec, arrived) {
+  const events = Array.isArray(rec.events) ? rec.events.slice() : [];
+  if (arrived && !events.some((e) => e.text === arrived)) events.push({ t: Date.now(), text: arrived });
+  const out = { ...rec, events };
+  if (rec.pdfHtml) {
+    // Only the latest version gets made if several arrive close together (grade changed, etc.)
+    pdfQueue[rec.id] = (pdfQueue[rec.id] || 0) + 1;
+    const mine = pdfQueue[rec.id];
+    await new Promise((r) => setTimeout(r, 600));
+    if (mine !== pdfQueue[rec.id]) return;
+    const res = await htmlToPdf(rec.fileName || rec.id, rec.pdfHtml);
+    if (res.ok) {
+      if (rec.pdf && rec.pdf !== res.file && path.dirname(rec.pdf) === path.dirname(res.file)) { try { fs.unlinkSync(rec.pdf); } catch { /* gone */ } }
+      out.pdf = res.file;
+    }
+  }
+  delete out.pdfHtml;
+  link.saveResult(resultsFolder(), out);
+}
 ipcMain.handle('pts:link-status', async () => (machineLink ? machineLink.status() : linkNow));
 ipcMain.handle('pts:link-code', async (_e, code) => (machineLink ? machineLink.useCode(code) : { ok: false }));
 ipcMain.handle('pts:link-send', async (_e, { kind, payload }) => {
   // Laptop: to the hub (the report also waits on the stick if the hub can't be reached).
   // Hub / older all-in-one copies: their own tests go straight into their own results.
   if (machineLink) return machineLink.send(kind, payload);
-  if (kind === 'report') { try { link.saveResult(resultsFolder(), { ...payload, source: 'hub' }); return { ok: true, saved: true }; } catch (err) { return { ok: false, error: err.message }; } }
+  if (kind === 'report') {
+    try {
+      const prev = link.listResults(resultsFolder()).find((r) => r.id === payload.id);
+      await finishReport({ ...payload, source: 'hub', pdf: prev && prev.pdf }, null);
+      send('pts:result-added', { id: payload.id });
+      return { ok: true, saved: true };
+    } catch (err) { return { ok: false, error: err.message }; }
+  }
   return { ok: true };
 });
 ipcMain.handle('pts:linked', async () => linkedNow);

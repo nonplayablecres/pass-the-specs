@@ -227,7 +227,7 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
   // Progress goes to the hub if it's there; the finished report also waits on the USB stick if not
   async function send(kind, payload) {
     if (hub) {
-      const r = await request(hub.address, hub.port, 'POST', kind === 'report' ? '/pts/report' : '/pts/progress', payload, kind === 'report' ? 10000 : 3000);
+      const r = await request(hub.address, hub.port, 'POST', kind === 'report' ? '/pts/report' : '/pts/progress', payload, kind === 'report' ? 15000 : 3000);
       if (r.ok) {
         if (kind === 'report') { try { fs.unlinkSync(path.join(stickDir, STICK_FOLDER, safeId(payload.id) + '.json')); } catch { /* wasn't waiting */ } }
         return { ok: true, sent: true, hub: hub.name };

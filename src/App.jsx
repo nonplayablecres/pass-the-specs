@@ -112,6 +112,10 @@ export default function App() {
   const setResult = useCallback((id, status, detail) => setManual((m) => ({ ...m, [id]: { ...(m[id] || {}), status, ...(detail ? { detail } : {}) } })), []);
   const setNote = useCallback((id, note) => setManual((m) => ({ ...m, [id]: { ...(m[id] || {}), note } })), []);
   const [resetAt, setResetAt] = useState(null);
+  // What happened, with times: shown in the hub's Reports ("Started 14:17 … Label printed 14:33")
+  const [events, setEvents] = useState([]);
+  const addEvent = useCallback((text) => setEvents((ev) => (ev.length && ev[ev.length - 1].text === text ? ev : [...ev, { t: Date.now(), text }])), []);
+  const [reportData, setReportData] = useState({});
   const [reportText, setReportText] = useState('');
   const [lookup, setLookup] = useState(null);
 
@@ -142,8 +146,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen === 'start', isComputer, scan.info, device, colour]);
 
-  const start = () => { setManual({}); setStartedAt(Date.now()); setFinishedAt(null); setScreen('run'); };
-  const finish = () => { setFinishedAt((f) => f || Date.now()); setScreen('result'); };
+  const start = () => { setManual({}); setStartedAt(Date.now()); setFinishedAt(null); setEvents([{ t: Date.now(), text: 'Test started' }]); setReportData({}); setScreen('run'); };
+  const finish = () => { setFinishedAt((f) => f || Date.now()); addEvent('Last check answered'); setScreen('result'); };
   const newTest = () => { resetDriveTest(); loopbackResult.micHeard = false; pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
 
   // Plug something in on the start screen and its tester opens by itself
@@ -266,8 +270,13 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'result' || !testId || !reportText) return undefined;
     const t = setTimeout(() => {
+      const fileName = `${new Date(startedAt).toISOString().slice(0, 10)} ${new Date(startedAt).toTimeString().slice(0, 5).replace(':', '')} ${machineTitle || (dev ? dev.name : 'device')}${testOrder ? ' ' + testOrder : ''}`;
       bridge.linkSend('report', {
-        id: testId, device, title: title || machineTitle, verdict, tester, testOrder, boxId,
+        id: testId, device, title: title || machineTitle, name: machineTitle, verdict, tester: reportData.tester || tester, testOrder, boxId,
+        grade: reportData.grade || '', sell: reportData.sell, cash: reportData.cash, listing: reportData.listing || '', fileName, pdfHtml: reportData.pdfHtml || '',
+        checks: rows.map((r) => ({ id: r.id, title: r.title, status: r.status, detail: r.detail || '', auto: !!r.auto, note: r.note || '' })),
+        events: [...events, ...(kind === 'machine' ? [{ t: Date.now(), text: link && link.status === 'linked' ? 'Sent to the hub' : 'Saved to the USB stick for the hub' }] : [])]
+          .filter((e, i, all) => all.findIndex((x) => x.text === e.text) === i),
         serial: isComputer && scan.info ? scan.info.serial || '' : device === 'phone' && phoneDetails ? phoneDetails.hwSerial : '', imei: device === 'phone' && phoneDetails ? phoneDetails.imei || '' : '',
         startedAt, finishedAt, text: reportText,
         counts: { pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length, na: rows.filter((r) => r.status === 'na').length }
@@ -275,8 +284,10 @@ export default function App() {
     }, 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, testId, reportText, boxId, testOrder, verdict]);
+  }, [screen, testId, reportText, boxId, testOrder, verdict, reportData, events]);
   useEffect(() => { setSent(null); }, [testId]);
+  useEffect(() => { if (screen === 'result' && reportData.grade) addEvent(`Grade ${reportData.grade} picked`); }, [reportData.grade]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (resetAt) addEvent('Factory reset started'); }, [resetAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const deviceLabel = screen === 'start' ? null
     : isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device))
@@ -355,7 +366,9 @@ export default function App() {
           onNew={newTest}
           onReset={hasReset ? () => setScreen('reset') : null}
           resetAt={resetAt}
-          reportName={`${testOrder ? testOrder + '_' : ''}${(scan.info && isComputer && scan.info.serial) || (dev ? dev.name : 'device')}_${new Date(startedAt || Date.now()).toISOString().slice(0, 16).replace(/[T:]/g, '-')}`}
+          reportName={`${new Date(startedAt || Date.now()).toISOString().slice(0, 10)} ${new Date(startedAt || Date.now()).toTimeString().slice(0, 5).replace(':', '')} ${machineTitle || (dev ? dev.name : 'device')}${testOrder ? ' ' + testOrder : ''}`}
+          onReportData={setReportData}
+          onEvent={addEvent}
           onReportText={setReportText}
           extra={device === 'phone' ? <PhoneBeforeSale phone={phoneSel} /> : null}
           kind={kind}

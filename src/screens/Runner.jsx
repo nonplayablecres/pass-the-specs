@@ -138,15 +138,28 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
               {check.tool === 'phone' && <button type="button" className={'a-na' + (r && r.status === 'skip' ? ' on' : '')} onClick={() => answer('skip')}>SKIP ›</button>}
             </div>
 
-            <div className="card-foot">
-              <button type="button" className="link-btn" onClick={() => { setIdx((i) => Math.max(0, i - 1)); setNoteOpen(false); }} disabled={idx === 0}>← Previous</button>
-              <button type="button" className="link-btn" onClick={() => setListOpen(true)}>☰ All checks</button>
-              {noteOpen || (r && r.note) ? (
-                <input className="note-input" autoFocus={noteOpen} placeholder="Note, e.g. small scratch on lid" value={(r && r.note) || ''} onChange={(e) => setNote(check.id, e.target.value)} />
-              ) : (
-                <button type="button" className="link-btn" onClick={() => setNoteOpen(true)}>+ Add note</button>
-              )}
-            </div>
+            <nav className="step-nav" aria-label="Steps">
+              <button type="button" className="step-nav-btn" onClick={() => { setIdx((i) => Math.max(0, i - 1)); setNoteOpen(false); }} disabled={idx === 0}>
+                <span className="step-nav-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></span>
+                <span className="step-nav-text"><small>PREVIOUS</small><b>{idx > 0 ? items[idx - 1].title : 'First check'}</b></span>
+              </button>
+              <div className="step-nav-mid">
+                <button type="button" className="step-nav-chip" onClick={() => setListOpen(true)}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>ALL CHECKS
+                </button>
+                {noteOpen || (r && r.note) ? (
+                  <input className="note-input" autoFocus={noteOpen} placeholder="Note, e.g. small scratch on lid" value={(r && r.note) || ''} onChange={(e) => setNote(check.id, e.target.value)} />
+                ) : (
+                  <button type="button" className="step-nav-chip" onClick={() => setNoteOpen(true)}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>ADD NOTE
+                  </button>
+                )}
+              </div>
+              <button type="button" className="step-nav-btn next" onClick={() => { setIdx((i) => Math.min(items.length, i + 1)); setNoteOpen(false); }} disabled={idx >= items.length - 1}>
+                <span className="step-nav-text"><small>NEXT · NO ANSWER</small><b>{idx < items.length - 1 ? items[idx + 1].title : 'Last check'}</b></span>
+                <span className="step-nav-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg></span>
+              </button>
+            </nav>
           </div>
         ) : (
           <div className="card done-card">

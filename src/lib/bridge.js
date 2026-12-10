@@ -172,6 +172,7 @@ export const bridge = {
     return { ok: true, file: name + '.pdf (preview opened)' };
   },
   openReport(file) { return hasShell && window.pts.openReport ? window.pts.openReport(file) : Promise.resolve({ ok: false }); },
+  openFolder() { return hasShell && window.pts.openFolder ? window.pts.openFolder() : Promise.resolve({ ok: false }); },
   // Battery charge right now (drain test). Old app copies: falls back to the browser's battery reading.
   get hasBatteryNow() { return !hasShell || !!window.pts.batteryNow; },
   async batteryNow() {
@@ -267,7 +268,12 @@ export const bridge = {
     try { mine = Object.values(JSON.parse(localStorage.getItem('pts-preview-results') || '{}')); } catch { /* ignore */ }
     const t = Date.now();
     const sample = [
-      { id: 's1', device: 'laptop', title: 'Dell Latitude 5420/i5-1145G7/8GB Ram/256GB SSD/14"/W11', verdict: 'FAIL', tester: 'Ashley', testOrder: 'ET1014002', finishedAt: t - 20 * 60000, source: 'laptop', text: 'Pass the Specs v0.2.0: FAIL 21/22\nEncryption / BitLocker removed: FAIL' },
+      { id: 's1', device: 'laptop', name: 'Dell Latitude 5420', title: 'Dell Latitude 5420/i5-1145G7/8GB Ram/256GB SSD/14"/W11', verdict: 'FAIL', tester: 'Ashley', testOrder: 'ET1014002', startedAt: t - 34 * 60000, finishedAt: t - 20 * 60000, source: 'laptop', serial: 'ABC1234',
+        grade: 'B', sell: 340, cash: 153, boxId: 'SLAPDELLAT54208B', text: 'Pass the Specs v0.2.0: FAIL 21/22\nEncryption / BitLocker removed: FAIL',
+        checks: [['m1', 'Mobicode check', 'pass', 'clear'], ['m5', 'Spec matches quote', 'pass', 'i5-1145G7 · 8GB · 256GB'], ['m11', 'Functionality (stress test)', 'pass', '60 s, no throttling'], ['m32', 'Graphics (3D test)', 'pass', '58 fps, no stutters'], ['m33', 'Drive health', 'pass', 'Healthy · read 2,950 MB/s'], ['m14', 'Keyboard', 'pass', '79/79 keys'], ['m16', 'Screen', 'pass', ''], ['m18', 'Speakers', 'pass', 'both sides heard'], ['m19', 'Camera', 'pass', 'live picture'], ['m21', 'Ports', 'pass', 'USB-A ×2, USB-C, HDMI, jack']]
+          .map(([id, title, status, detail]) => ({ id, title, status, detail, auto: false }))
+          .concat([['m4', 'Licence key intact', 'pass'], ['m6', 'BIOS passwords', 'pass'], ['m7', 'Windows 11 PC Health Check', 'pass'], ['m9', 'Encryption / BitLocker removed', 'fail', 'BitLocker is on'], ['m10', 'Remote management', 'pass'], ['m24', 'Battery', 'pass']].map(([id, title, status, detail]) => ({ id, title, status, detail: detail || '', auto: true }))),
+        events: [[34, 'Test started'], [22, 'Last check answered'], [20, 'Sent to the hub'], [20, 'Received by the hub'], [18, 'Grade B picked'], [18, 'Label printed (grade B)'], [11, 'Factory reset started']].map(([m, text]) => ({ t: t - m * 60000, text })) },
       { id: 's2', device: 'mac', title: 'MacBook Air M2 13" 8GB 256GB', verdict: 'PASS', tester: 'Chris', testOrder: 'ET1013998', finishedAt: t - 45 * 60000, source: 'laptop', text: 'Pass the Specs v0.2.0: PASS 16/16' },
       { id: 's3', device: 'controller', title: 'Xbox Wireless Controller', verdict: 'PASS', tester: 'Chris', finishedAt: t - 70 * 60000, source: 'hub', text: 'Pass the Specs v0.2.0: PASS 4/4' },
       { id: 's4', device: 'drive', title: 'Samsung 970 EVO Plus 1TB', verdict: 'PASS', tester: 'Ashley', testOrder: 'ET1013990', finishedAt: t - 26 * 3600000, source: 'hub', text: 'Pass the Specs v0.2.0: PASS 4/4' }
