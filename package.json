@@ -2,7 +2,7 @@
   "name": "pass-the-specs",
   "productName": "Pass the Specs",
   "version": "0.1.23",
-  "description": "Fast, guided device testing for the shop floor.",
+  "description": "Fast, guided device testing for the shop floor. Releases itself when this version number goes up.",
   "author": "Pass the Specs",
   "private": true,
   "main": "electron/main.js",
