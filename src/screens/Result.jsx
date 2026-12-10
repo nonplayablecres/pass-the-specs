@@ -72,6 +72,13 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
   const [copied, setCopied] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [saved, setSaved] = useState(null);
+  // Only one listing matches: use its box ID straight away (still changeable)
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (autoPicked.current || boxId || !lookup || !lookup.exact || lookup.exact.length !== 1) return;
+    autoPicked.current = true;
+    setBoxId(lookup.exact[0].boxId);
+  }, [lookup]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastFile = useRef(null);
   // Tester name: remembered on this computer so it's only typed once per shift
   const [tester, setTester] = useState(() => { try { return localStorage.getItem('pts-tester') || ''; } catch { return ''; } });

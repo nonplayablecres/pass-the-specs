@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import DevicePicker from '../components/DevicePicker.jsx';
 import { accessHelp, openMedia, useDevices } from '../lib/media.js';
+import { loopbackResult } from '../lib/loopback.js';
 
 // Level meter, record + play back, and the "quiet level" (background hiss).
 const toDb = (rms) => (rms > 0 ? Math.max(-90, 20 * Math.log10(rms)) : -90);
 const QUIET_OK = -60; // quieter than this = clean
 const QUIET_BAD = -45; // louder than this when silent = hiss / hum
 
-export default function Mic() {
+export default function Mic({ report }) {
+  // The speaker auto-check already heard its tones through this machine's mic
+  const proven = !!(report && loopbackResult.micHeard);
+  useEffect(() => { if (proven) report('pass', 'Mic heard the speaker test tones (auto check)'); }, [proven]); // eslint-disable-line react-hooks/exhaustive-deps
   const [level, setLevel] = useState(0);
   const [quiet, setQuiet] = useState(null);
   const [error, setError] = useState('');
@@ -104,6 +108,7 @@ export default function Mic() {
           <small>{quiet == null ? 'measuring' : silent ? 'no sound at all (muted?)' : quietCls === 'ok' ? 'clean' : quietCls === 'bad' ? 'hiss / hum' : 'a little noisy'}</small>
         </span>
       </div>
+      {proven && <div className="hint" style={{ marginTop: 10 }}>✓ Already passed: the mic heard the speaker check’s tones. Still worth a quick talk to check it’s clear.</div>}
     </div>
   );
 }

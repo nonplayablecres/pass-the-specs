@@ -25,22 +25,22 @@ import Drain from '../tools/Drain.jsx';
 
 function Tool({ check, isMac, info, report, model, setModel }) {
   switch (check.tool) {
-    case 'keys': return <Keyboard isMac={isMac} />;
-    case 'keysFull': return <Keyboard isMac={isMac} full />;
+    case 'keys': return <Keyboard isMac={isMac} report={report} />;
+    case 'keysFull': return <Keyboard isMac={isMac} full report={report} />;
     case 'monitor': return <Monitor pages={check.pages} model={model} setModel={setModel} />;
     case 'media': return <Media />;
     case 'mouse': return <Mouse />;
     case 'drive': return <Drive step={check.step} report={report} model={model} setModel={setModel} />;
     case 'screen': return <ScreenTest />;
-    case 'speaker': return <Speakers />;
-    case 'mic': return <Mic />;
-    case 'camera': return <Camera />;
+    case 'speaker': return <Speakers report={report} auto={check.id === 'm18'} />;
+    case 'mic': return <Mic report={check.id === 'm20' ? report : undefined} />;
+    case 'camera': return <Camera report={report} />;
     case 'touch': return <Touch report={report} />;
     case 'trackpad': return <Trackpad />;
     case 'pad': return <Controller />;
     case 'photo': return <Photo id={check.id} />;
     case 'stress': return <Stress report={report} info={info} />;
-    case 'ports': return <Ports info={info} />;
+    case 'ports': return <Ports info={info} report={report} />;
     case 'card': return <Card report={report} />;
     case 'gpu': return <Gpu step={check.step} report={report} info={info} model={model} setModel={setModel} />;
     case 'midi': return <Midi step={check.step} report={report} model={model} setModel={setModel} />;

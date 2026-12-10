@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 // UK (ISO) layouts. Each key: [code, shifted, label, width, part]
 // code null = empty space
@@ -44,7 +44,7 @@ const LAYOUTS = {
   full: [{ units: 15, rows: FULL_MAIN }, { units: 3, rows: FULL_NAV }, { units: 4, rows: FULL_PAD }]
 };
 
-export default function Keyboard({ isMac, full }) {
+export default function Keyboard({ isMac, full, report }) {
   const [pressed, setPressed] = useState({});
   const blocks = LAYOUTS[full ? 'full' : isMac ? 'laptop' : 'laptopPad'];
   const keysOf = (bs) => [...new Set(bs.flatMap((b) => b.rows.flat().map((k) => k[0])).filter(Boolean))];
@@ -66,6 +66,21 @@ export default function Keyboard({ isMac, full }) {
   }, []);
 
   const done = codes.filter((c) => pressed[c]).length;
+  // Every key pressed: pass and move on by itself
+  // (Laptops that might have a number pad get a few seconds to start on it first)
+  const reported = useRef(false);
+  const padPossible = blocks.some((b) => b.optional) && !padUsed;
+  const [countdown, setCountdown] = useState(null);
+  const allDone = !!report && codes.length > 0 && done >= codes.length;
+  useEffect(() => {
+    if (!allDone || reported.current) { setCountdown(null); return undefined; }
+    const finish = () => { reported.current = true; report('pass', `All ${codes.length} keys work${padUsed ? ' (number pad included)' : ''}`, { advance: true }); };
+    if (!padPossible) { finish(); return undefined; }
+    let n = 5;
+    setCountdown(n);
+    const t = setInterval(() => { n -= 1; setCountdown(n); if (n <= 0) { clearInterval(t); finish(); } }, 1000);
+    return () => clearInterval(t);
+  }, [allDone, padPossible, codes.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const label = (code, text) => {
     if (!isMac) return text;
     if (code === 'MetaLeft' || code === 'MetaRight') return 'Cmd';
@@ -79,6 +94,7 @@ export default function Keyboard({ isMac, full }) {
         <span>{full ? 'UK FULL-SIZE LAYOUT' : 'UK LAYOUT · Fn can’t be detected, click it once you’ve tried it' + (isMac ? '' : ' · Number pad: test it if it has one (turn Num Lock on)')}</span>
         <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{done}/{codes.length}</span>
       </div>
+      {countdown != null && countdown > 0 && <div className="hint" style={{ marginBottom: 10 }}>✓ Every key works. Passing in {countdown}… Has a number pad? Press one of its keys now to test it too.</div>}
       <div style={{ overflowX: 'auto' }}>
         <div className={"kb-blocks" + (full ? " kb-full" : "")} style={{ minWidth: full ? 860 : blocks.length > 1 ? 900 : 760, gap: full ? 10 : 14 }}>
           {blocks.map((block, bi) => (

@@ -10,7 +10,7 @@ const portName = (loc) => {
 
 // Polls the machine every few seconds and ticks off each port as something is plugged in:
 // USB-A and USB-C (any device), a screen, a network cable, headphones and a memory card.
-export default function Ports({ info }) {
+export default function Ports({ info, report }) {
   const [state, setState] = useState({ loading: true });
   const baseline = useRef(null);
   const seen = useRef(new Map());
@@ -45,6 +45,18 @@ export default function Ports({ info }) {
     return () => { stop = true; clearTimeout(timer); };
   }, []);
 
+  // Everything on the list has ticked (and at least one more USB port than the stick's): pass.
+  // Doesn't move on by itself, in case there are more USB ports still to try.
+  const f0 = flags.current;
+  const allTicked = !state.loading && !state.error && (state.usb || []).length >= 1 && f0.screen
+    && (!state.eth || !state.eth.present || f0.eth) && (!state.hasAudio || f0.jack) && (!state.hasCard || !info || info.cardReader === false || !!f0.card);
+  const reported = useRef(false);
+  useEffect(() => {
+    if (!allTicked || reported.current || !report) return;
+    reported.current = true;
+    report('pass', `All ports detected: ${(state.usb || []).length + 1} USB, screen${f0.eth ? ', Ethernet' : ''}${f0.jack ? ', headphone jack' : ''}${f0.card ? ', SD card' : ''}`);
+  }, [allTicked]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (state.error) return <div className="hint">{state.error}. Test the ports by hand.</div>;
   if (state.loading) return <div className="hint">Reading ports…</div>;
   const f = flags.current;
@@ -61,6 +73,7 @@ export default function Ports({ info }) {
         {state.hasCard && info && info.cardReader !== false && <Badge on={!!f.card}>SD card{typeof f.card === 'string' ? ' · ' + f.card : ''}</Badge>}
       </div>
       <div className="muted" style={{ fontSize: 13, marginTop: 12 }}>
+        {allTicked && <b style={{ color: 'var(--green-text)' }}>✓ Everything on the list ticked. Try any USB ports left, then press PASS. </b>}
         USB-C: plug a USB stick or phone cable into each one (a charger alone won’t show). Charging port: check by hand. Anything that doesn’t tick but works by hand, press Pass.
       </div>
     </div>

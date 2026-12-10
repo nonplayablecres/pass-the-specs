@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import DevicePicker from '../components/DevicePicker.jsx';
 import { useDevices } from '../lib/media.js';
+import { speakerLoopback } from '../lib/loopback.js';
 
 // Plays test tones. Pick the output first when testing headphones or a monitor's speakers.
-export default function Speakers() {
+export default function Speakers({ report, auto = false }) {
+  const [check, setCheck] = useState(null); // null | 'running' | result | { error }
   const ctxRef = useRef(null);
   const outputs = useDevices('audiooutput');
   const [sink, setSink] = useState('');
@@ -55,11 +57,38 @@ export default function Speakers() {
     busy('sweep', 8);
   };
 
+  // Built-in speakers: play each side and listen with the machine's own mic
+  const autoCheck = async () => {
+    setCheck('running');
+    try {
+      const r = await speakerLoopback({ sinkId: sink });
+      setCheck(r);
+      const detail = `Auto check with the mic: left ${r.left ? 'heard' : 'NOT heard'} (+${r.leftDb} dB), right ${r.right ? 'heard' : 'NOT heard'} (+${r.rightDb} dB)`;
+      // Only passes by itself: a side not heard might just be the volume, so the tester decides
+      if (report && r.left && r.right) report('pass', detail);
+    } catch (err) {
+      setCheck({ error: err.message === 'missing' ? 'No microphone to listen with. Check by ear instead.' : 'Couldn’t use the mic. Check by ear instead.' });
+    }
+  };
+
   const b = (name, text, fn) => <button type="button" className={'btn' + (playing === name ? ' light' : '')} onClick={fn}>{playing === name ? '♪ ' : '▶ '}{text}</button>;
 
   return (
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <DevicePicker label="Play through" devices={outputs} value={sink} onChange={setSink} />
+      {auto && (
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className="btn primary" onClick={autoCheck} disabled={check === 'running'}>{check === 'running' ? 'LISTENING…' : check ? '↻ AUTO CHECK AGAIN' : '▶ AUTO CHECK (USES THE MIC)'}</button>
+          {check === 'running' && <span className="muted" style={{ fontSize: 13 }}>Keep the room quiet for 3 seconds…</span>}
+          {check && check !== 'running' && (check.error
+            ? <span className="warn">{check.error}</span>
+            : <span style={{ fontSize: 14, fontWeight: 700 }}>
+                <span style={{ color: check.left ? 'var(--green-text)' : 'var(--red-text)' }}>{check.left ? '✓' : '✕'} LEFT</span>{'   '}
+                <span style={{ color: check.right ? 'var(--green-text)' : 'var(--red-text)' }}>{check.right ? '✓' : '✕'} RIGHT</span>
+                <span className="muted" style={{ fontWeight: 400 }}>{check.left && check.right ? '  Both speakers heard by the mic. Still listen to the sweep for rattles.' : '  Not heard: turn the volume up and try again, then check by ear.'}</span>
+              </span>)}
+        </div>
+      )}
       <div className="tool-row">
         {b('left', 'Left', () => tone(-1, 'left'))}
         {b('right', 'Right', () => tone(1, 'right'))}

@@ -7,6 +7,7 @@ import Reset from './screens/Reset.jsx';
 import Splash from './screens/Splash.jsx';
 import { InkFilter } from './components/Logo.jsx';
 import { ConfirmHost, askConfirm } from './components/Confirm.jsx';
+import { loopbackResult } from './lib/loopback.js';
 import { DEVICE_TYPES, checksFor } from './data/checklists.js';
 import { cexTitle, evaluate, machineName, parseListing } from './lib/autoChecks.js';
 import { bridge } from './lib/bridge.js';
@@ -126,7 +127,7 @@ export default function App() {
 
   const start = () => { setManual({}); setStartedAt(Date.now()); setFinishedAt(null); setScreen('run'); };
   const finish = () => { setFinishedAt((f) => f || Date.now()); setScreen('result'); };
-  const newTest = () => { resetDriveTest(); pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
+  const newTest = () => { resetDriveTest(); loopbackResult.micHeard = false; pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
 
   // The logo goes back to the start. Mid-test that would lose the answers, so ask first;
   // after the result the report is already saved.
