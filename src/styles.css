@@ -258,9 +258,11 @@ button.badge.on { background: var(--red); }
 .checklist-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; background: transparent; border: 1px solid transparent; color: var(--text); font-size: 16px; line-height: 24px; font-weight: 600; text-align: left; transition: background var(--t-fast); }
 .checklist-row:hover { background: var(--panel); }
 .checklist-row.current { background: var(--panel); border-color: var(--line-strong); box-shadow: inset 4px 0 0 var(--red); }
-.cl-mark { width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; line-height: 16px; border: 1px solid var(--line-strong); color: var(--text-2); }
-.cl-mark.pass { background: var(--green); border-color: var(--green); color: #fff; }
+.cl-mark { width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 900; font-size: 12px; line-height: 16px; border: 2px solid var(--line-strong); color: var(--text-2); }
+.cl-mark.pass { background: var(--green-text); border-color: var(--green-text); color: var(--bg-deep); }
 .cl-mark.fail { background: var(--red); border-color: var(--red); color: #fff; }
+.cl-mark.here { border-color: var(--red); }
+.cl-mark.here::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: pulse 1.2s ease-in-out infinite; }
 
 /* ---------- Controller layout ---------- */
 .pad-layout { display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--bg); border: 2px solid var(--line-strong); max-width: 720px; width: 100%; margin: 0 auto; }

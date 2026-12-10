@@ -16,7 +16,7 @@ const P = {
   building: 'M4 21V4h10v17M14 9h6v12M2 21h20M7 8h4M7 12h4M7 16h4',
   cpu: 'M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
   trackpad: 'M4 4h16v16H4zM4 15h16M12 15v5',
-  finger: 'M12 11v4M8 7a5 5 0 019 3v4a9 9 0 01-1 5M7 11v3a8 8 0 002 5M12 3a9 9 0 019 9v2M3 15v-3a9 9 0 014-7',
+  finger: 'M12 12.5v2c0 2.5-.6 4.8-1.7 6.8M8.6 19.6c.6-1.6.9-3.3.9-5.1v-2a2.5 2.5 0 015 0v2c0 .9-.1 1.8-.2 2.7M15.8 20.2c.3-1 .5-2 .6-3M5.6 17c.6-1.5.9-3 .9-4.5v-.5a5.5 5.5 0 0111 0v1.5M3.5 13.5V12a8.5 8.5 0 0117 0v.5M6.3 5.3A8.4 8.4 0 0118 5.6',
   touch: 'M10 13V5a2 2 0 014 0v6l5 1a2 2 0 011 3l-2 6h-8l-4-5a2 2 0 013-3z',
   screen: 'M3 4h18v12H3zM12 16v4M8 20h8M10 9h2v2h-2z',
   wifi: 'M2 9a15 15 0 0120 0M5 12a10 10 0 0114 0M8 15a5 5 0 018 0M12 19v.01',
@@ -82,8 +82,9 @@ export function iconFor(check) {
 
 // size: 16 / 24 / 48 (whole pixels; the lines stay 2px at 24 and scale with the rest)
 export default function CheckIcon({ check, size = 24, className = '', style }) {
+  const round = iconFor(check) === P.finger;
   return (
-    <svg className={'check-icon ' + className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true" style={style}>
+    <svg className={'check-icon ' + className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap={round ? 'round' : 'square'} strokeLinejoin={round ? 'round' : 'miter'} aria-hidden="true" style={style}>
       <path d={iconFor(check)} />
     </svg>
   );
