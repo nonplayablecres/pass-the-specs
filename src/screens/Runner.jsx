@@ -23,8 +23,9 @@ import Profiles from '../tools/Profiles.jsx';
 import Gpu from '../tools/Gpu.jsx';
 import Midi from '../tools/Midi.jsx';
 import Drain from '../tools/Drain.jsx';
+import PhoneStep from '../tools/PhoneStep.jsx';
 
-function Tool({ check, isMac, info, report, model, setModel }) {
+function Tool({ check, isMac, info, report, model, setModel, phone }) {
   switch (check.tool) {
     case 'keys': return <Keyboard isMac={isMac} report={report} />;
     case 'keysFull': return <Keyboard isMac={isMac} full report={report} />;
@@ -49,13 +50,14 @@ function Tool({ check, isMac, info, report, model, setModel }) {
     case 'profiles': return isMac ? <Profiles report={report} /> : null;
     case 'mobicode': return <Mobicode info={info} />;
     case 'fingerprint': return <Fingerprint report={report} isMac={isMac} />;
+    case 'phone': return <PhoneStep key={check.id} check={check} phone={phone} report={report} />;
     default: return null;
   }
 }
 
 // items: the checks that need a person. Anything not applicable was already
 // detected and skipped, so the only answers are Pass or Fail.
-export default function Runner({ items, results, setResult, setNote, onFinish, isMac, info, startAt, model, setModel }) {
+export default function Runner({ items, results, setResult, setNote, onFinish, isMac, info, startAt, model, setModel, phone }) {
   const firstOpen = items.findIndex((c) => !results[c.id]);
   const jump = startAt ? items.findIndex((c) => c.id === startAt) : -1;
   const [idx, setIdx] = useState(jump !== -1 ? jump : firstOpen === -1 ? items.length : firstOpen);
@@ -83,7 +85,7 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
   const report = useCallback((status, detail, opts) => {
     if (!checkId) return;
     setResult(checkId, status, detail);
-    if (opts && opts.advance) setTimeout(() => goNext(idx, checkId), 900);
+    if (opts && opts.advance) setTimeout(() => goNext(idx, checkId), opts.now ? 0 : 900);
   }, [checkId, idx, goNext, setResult]);
 
   // Shortcuts: Enter = pass, F = fail, Backspace = previous.
@@ -128,11 +130,12 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
             </div>
 
             {check.hint && <div className="hint">{check.hint}</div>}
-            <Tool check={check} isMac={isMac} info={info} report={report} model={model} setModel={setModel} />
+            <Tool check={check} isMac={isMac} info={info} report={report} model={model} setModel={setModel} phone={phone} />
 
             <div className="answer">
               <button type="button" className={'a-fail' + (r && r.status === 'fail' ? ' on' : '')} onClick={() => answer('fail')}>FAIL <span className="key">F</span></button>
               <button type="button" className={'a-pass' + (r && r.status === 'pass' ? ' on' : '')} onClick={() => answer('pass')}>PASS <span className="key">{['keys', 'keysFull', 'media'].includes(check.tool) ? '' : 'ENTER'}</span></button>
+              {check.tool === 'phone' && <button type="button" className={'a-na' + (r && r.status === 'skip' ? ' on' : '')} onClick={() => answer('skip')}>SKIP ›</button>}
             </div>
 
             <div className="card-foot">

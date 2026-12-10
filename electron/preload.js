@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('pts', {
   onLink: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:link', h); return () => ipcRenderer.removeListener('pts:link', h); },
   onLinked: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:linked', h); return () => ipcRenderer.removeListener('pts:linked', h); },
   onResultAdded: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:result-added', h); return () => ipcRenderer.removeListener('pts:result-added', h); },
+  phones: () => ipcRenderer.invoke('pts:phones'),
+  phoneAction: (serial, what, arg) => ipcRenderer.invoke('pts:phone-action', { serial, what, arg }),
+  onPhones: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:phones', h); return () => ipcRenderer.removeListener('pts:phones', h); },
+  onPhoneEvent: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:phone-event', h); return () => ipcRenderer.removeListener('pts:phone-event', h); },
+  onPhoneGone: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:phone-gone', h); return () => ipcRenderer.removeListener('pts:phone-gone', h); },
+  onPhonesError: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:phones-error', h); return () => ipcRenderer.removeListener('pts:phones-error', h); },
   onUpdate: (fn) => {
     const handler = (_e, info) => fn(info);
     ipcRenderer.on('pts:update', handler);

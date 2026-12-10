@@ -73,7 +73,7 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
 }
 
 // rows: every check with { id, title, status, detail, note, auto }
-export default function Result({ kind, sent, link, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
+export default function Result({ kind, sent, link, extra, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
   const [copied, setCopied] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -184,6 +184,7 @@ export default function Result({ kind, sent, link, info, colour, deviceType, sta
 
       <main className="result">
         <section className="result-main">
+          {extra}
           {kind === 'machine' && (
             <div className={'sent-panel ' + (sent && sent.sent ? 'ok' : sent && sent.waiting ? 'wait' : '')} role="status">
               <Mark st={sent && sent.sent ? 'pass' : sent && sent.waiting ? 'warn' : 'now'} size={32} />

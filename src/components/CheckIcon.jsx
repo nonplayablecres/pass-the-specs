@@ -56,7 +56,11 @@ const P = {
   din: 'M12 3a9 9 0 100 18 9 9 0 100-18zM8 12v.01M16 12v.01M12 8v.01M9 9v.01M15 9v.01M12 16v2',
   faders: 'M6 3v18M12 3v18M18 3v18M4 8h4M10 15h4M16 10h4',
   lights: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM15 15h4v4h-4z',
-  check: 'M4 4h16v16H4zM8 12l3 3 5-6'
+  check: 'M4 4h16v16H4zM8 12l3 3 5-6',
+  phoneKeys: 'M7 2h10v20H7zM19 6v4M19 12v2M11 18h2',
+  vibrate: 'M8 3h8v18H8zM4 8v8M20 8v8M2 10v4M22 10v4',
+  move: 'M12 2v20M2 12h20M9 5l3-3 3 3M19 9l3 3-3 3M15 19l-3 3-3-3M5 15l-3-3 3-3',
+  handset: 'M5 3h4l2 5-3 2a11 11 0 006 6l2-3 5 2v4a2 2 0 01-2 2A18 18 0 013 5a2 2 0 012-2z'
 };
 
 // Check id → icon. Anything not listed falls back to its tool, then a plain tick box.
@@ -71,7 +75,8 @@ const BY_ID = {
   h1: P.stereo, h2: P.crackle, h3: dev('microphone'), mi1: dev('microphone'), k1: dev('keyboard'), k3: dev('mouse'),
   d2: P.sectors, d1: P.heart, d3: P.updown, d5: P.eraser,
   g1: dev('gpu'), g2: P.cube, g3: P.glitch, g4: P.fan, g5: P.hdmi, g6: P.look,
-  x1: P.din, x2: dev('midi'), x3: P.faders, x4: P.lights, x5: P.speaker, x6: P.look
+  x1: P.din, x2: dev('midi'), x3: P.faders, x4: P.lights, x5: P.speaker, x6: P.look,
+  p01: P.phoneKeys, p02: P.screen, p03: P.camera, p04: P.vibrate, p05: P.sun, p06: P.speaker, p07: dev('microphone'), p08: P.pulse, p09: P.move, p10: P.handset, p11: P.finger
 };
 const BY_TOOL = { speaker: P.speaker, mic: dev('microphone'), keys: dev('keyboard'), keysFull: dev('keyboard'), mouse: dev('mouse'), pad: dev('controller'), camera: P.camera, drive: P.sectors, gpu: dev('gpu'), midi: dev('midi'), monitor: P.screen, screen: P.screen };
 

@@ -301,6 +301,7 @@ const link = require('./link');
 const send = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send(channel, data); };
 function resultsFolder() { return path.join(dataFolder(), 'results'); }
 let hubLink = null;
+let phones = null;
 let machineLink = null;
 let linkedNow = [];
 let linkNow = { status: 'off', hub: null };
@@ -316,6 +317,10 @@ function startLink() {
       const n = link.importFromSticks(resultsFolder(), (rec) => send('pts:result-added', { id: rec.id, from: 'usb' }));
       if (n) log('Imported', n, 'report(s) from a USB stick');
     }, 15000);
+    // Phones and tablets on USB (Android)
+    try {
+      phones = require('./phone').startPhones({ resultsDir: resultsFolder(), emit: send, log });
+    } catch (err) { log('phones', err.message); }
   } else if (APP_KIND === 'machine') {
     machineLink = link.startMachine({ stickDir: dataFolder(), log, onStatus: (st) => { linkNow = st; send('pts:link', st); } });
   }
@@ -330,6 +335,8 @@ ipcMain.handle('pts:link-send', async (_e, { kind, payload }) => {
   return { ok: true };
 });
 ipcMain.handle('pts:linked', async () => linkedNow);
+ipcMain.handle('pts:phones', async () => (phones ? phones.list() : []));
+ipcMain.handle('pts:phone-action', async (_e, { serial, what, arg }) => (phones ? phones.action(serial, what, arg) : { ok: false, error: 'Phone tester only runs in the Hub' }));
 ipcMain.handle('pts:hub-info', async () => ({ ...link.hubCode(), name: os.hostname() }));
 ipcMain.handle('pts:results', async () => link.listResults(resultsFolder()));
 

@@ -89,6 +89,13 @@ const MOCK_DRIVES = [
   { number: 2, model: 'ST1000DM010-2EP102', serial: 'Z9A1B2C3', media: 'HDD', bus: 'SATA', spindle: 7200, sizeBytes: 1000204886016, health: 'Healthy', boot: false, temp: 34, wear: null, hours: 21877, readErrors: 0, writeErrors: 0, predictFail: false, smart: { 5: { raw: 8 }, 197: { raw: 0 }, 198: { raw: 0 }, 9: { raw: 21877 } }, volumes: [{ letter: 'F', label: '', fs: 'NTFS', size: 1000202833920, free: 999000000000 }] }
 ];
 
+const MOCK_PHONE = {
+  ok: true, serial: 'R5CW30GSGNV', brand: 'Samsung', model: 'SM-S911B', name: 'Galaxy S23', android: '16', storage: '256GB', ram: '8GB',
+  imei: '351234567890123', hwSerial: 'R5CW30GSGNV', sim: 'Vodafone UK',
+  battery: { level: 78, health: 'Good', cycles: 312, charging: true }, locks: [], accounts: 0,
+  features: { wifi: true, wifiOn: true, bluetooth: true, bluetoothOn: true, nfc: true, nfcOn: true, gps: true, fingerprint: true, face: true, telephony: true, fingerprintsEnrolled: 0 },
+  parts: null
+};
 let mockDrain = 0;
 export const bridge = {
   inShell: hasShell,
@@ -267,6 +274,27 @@ export const bridge = {
     ];
     return [...mine, ...sample].sort((a, b) => (b.finishedAt || b.savedAt || 0) - (a.finishedAt || a.savedAt || 0));
   },
+  // ---- Phones (Hub) ----
+  // Preview: add &phone to ?hub to pretend a Galaxy S23 is plugged in (and &allow for "tap Allow")
+  async phones() {
+    if (hasShell && window.pts.phones) return window.pts.phones();
+    const q = window.location.search;
+    if (!/[?&]phone/.test(q)) return [];
+    if (/allow/.test(q)) return [{ serial: 'R5CW30GSGNV', state: 'unauthorized', usbModel: 'SM S911B', details: null }];
+    return [{ serial: 'R5CW30GSGNV', state: 'device', usbModel: 'SM S911B', opened: true, details: MOCK_PHONE }];
+  },
+  async phoneAction(serial, what, arg) {
+    if (hasShell && window.pts.phoneAction) return window.pts.phoneAction(serial, what, arg);
+    if (what === 'lux') return { ok: true, lux: 120 + Math.round(Math.random() * 40), proximity: null };
+    if (what === 'callState') return { ok: true, state: 'idle' };
+    if (what === 'fpCount') return { ok: true, count: 0 };
+    if (what === 'locks' || what === 'details') return { ok: true, details: MOCK_PHONE };
+    return { ok: true };
+  },
+  onPhones(fn) { return hasShell && window.pts.onPhones ? window.pts.onPhones(fn) : () => {}; },
+  onPhoneEvent(fn) { return hasShell && window.pts.onPhoneEvent ? window.pts.onPhoneEvent(fn) : () => {}; },
+  onPhoneGone(fn) { return hasShell && window.pts.onPhoneGone ? window.pts.onPhoneGone(fn) : () => {}; },
+  onPhonesError(fn) { return hasShell && window.pts.onPhonesError ? window.pts.onPhonesError(fn) : () => {}; },
   onLink(fn) { return hasShell && window.pts.onLink ? window.pts.onLink(fn) : () => {}; },
   onLinked(fn) { return hasShell && window.pts.onLinked ? window.pts.onLinked(fn) : () => {}; },
   onResultAdded(fn) { return hasShell && window.pts.onResultAdded ? window.pts.onResultAdded(fn) : () => {}; },

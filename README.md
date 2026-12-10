@@ -7,6 +7,22 @@ WiFi, spec vs listing) is done automatically.
 
 ---
 
+## Two apps
+
+Everything is built from this one codebase as two apps:
+
+| | **Pass the Specs Hub** (`PassTheSpecsHub.exe`) | **Pass the Specs** (`PassTheSpecs.exe`, Mac app) |
+|---|---|---|
+| Runs on | The main PC at work (installed once) | Each laptop / desktop / Mac being sold (USB stick or downloaded, nothing installed) |
+| Tests | Everything plugged into it: phones and tablets, controllers, monitors, headphones, mics, keyboards, mice, MIDI/DJ, graphics cards, drives | Only the machine it's running on (full test, including its graphics and its drive) |
+| Also | Results page (everything tested, including laptops' reports), live "Linked machines" | Sends its progress and report to the hub |
+
+**The link:** the hub listens on the shop network (ports 47800-47802). Pass the Specs finds it by itself when it starts. If the Wi-Fi blocks that, type the hub's code (shown on the hub's start screen) or just carry on: the report waits on the USB stick in `pts-for-hub` and the hub imports it when the stick is plugged into the hub. The first time the hub runs, Windows asks to allow it on the network: click **Allow**.
+
+**Phones (hub only):** Android over USB. The hub ships with Google's platform-tools (adb). On the phone: Settings › About phone › tap Build number 7 times, then Developer options › USB debugging on. Plug it in and tap Allow. The test then runs in the phone's own browser, nothing is installed on it. iPhone support is next.
+
+Which app a build is comes from `ptsKind` in its package.json, set by `scripts/dist.js` (`hub` or `machine`). Copies built before the split show the old all-in-one start screen. In the browser preview add `?hub` or `?machine` to the address (and `&phone` with `?hub` to pretend a phone is plugged in).
+
 ## 1. One-time setup (about 10 minutes)
 
 Install these three free programs on **your own PC**:
@@ -57,25 +73,25 @@ the machine.
 | The screens | `src/screens/` |
 | The built-in tests (keyboard, camera…) | `src/tools/` |
 
-## 5. Build the exe for the USB stick
+## 5. Build the apps
 
 ```
-npm run dist
+npm run dist:machine   # Pass the Specs for laptops / desktops -> release\machine\PassTheSpecs.exe
+npm run dist:hub       # Pass the Specs Hub for the main PC  -> release\hub\PassTheSpecsHub.exe
+npm run dist:mac       # Pass the Specs for Macs (run on a Mac)
 ```
 
-When it finishes, your app is at **`release\PassTheSpecs.exe`**. Copy that one
-file onto the USB stick. That's it.
+Each also makes a `win-unpacked` folder next to the exe: it starts instantly (the
+single exe unpacks itself every launch), so it's the better choice for the USB stick.
+The release build on GitHub makes all of these by itself (see section 7), and puts the
+phone tools into the hub.
 
 - First time you run it on a PC, Windows may show **"Windows protected your PC"**.
-  Click **More info → Run anyway**. (This is because the exe isn't code-signed.
-  A signing certificate fixes it later if you sell the app.)
+  Click **More info → Run anyway**. (This is because the exe isn't code-signed.)
 - Windows may ask for admin permission. Saying **Yes** gives fuller results
-  (BitLocker, TPM and drive wear need it). Saying No still works, with a few
-  checks left for you to do by hand.
-- The single exe takes a few seconds to start because it unpacks itself each
-  time. For instant start-up, run `npm run dist:folder` instead and copy the
-  whole `release\win-unpacked` folder to the stick, then run
-  `Pass the Specs.exe` inside it.
+  (BitLocker, TPM and drive wear need it).
+- The hub: Windows asks once whether to allow it on the network. Click **Allow**, or
+  laptops can't find it.
 
 ## 6. Put it on GitHub
 

@@ -14,6 +14,7 @@ import { cexTitle, evaluate, machineName, parseListing } from './lib/autoChecks.
 import { bridge } from './lib/bridge.js';
 import { findByModel, findListing } from './lib/listing.js';
 import { resetDriveTest } from './tools/Drive.jsx';
+import PhoneBeforeSale from './components/PhoneBeforeSale.jsx';
 
 // 'diff' = spec differs from the listing: a warning, not a fault
 const DONE = ['pass', 'fail', 'na', 'diff'];
@@ -100,7 +101,8 @@ export default function App() {
   const rows = checks.filter((c) => !c.final).map((c) => {
     const a = auto[c.id];
     const m = manual[c.id] || {};
-    return { id: c.id, title: c.title, auto: isAuto(c.id), status: isAuto(c.id) ? a.status : m.status || null, detail: isAuto(c.id) ? a.detail || null : m.detail || (a && a.detail && !(a.hintOnly && m.status) ? a.detail : null), note: m.note || '' };
+    const skipped = !isAuto(c.id) && m.status === 'skip';
+    return { id: c.id, title: c.title, auto: isAuto(c.id), status: isAuto(c.id) ? a.status : skipped ? null : m.status || null, detail: skipped ? 'Skipped' : isAuto(c.id) ? a.detail || null : m.detail || (a && a.detail && !(a.hintOnly && m.status) ? a.detail : null), note: m.note || '' };
   });
   const hasReset = checks.some((c) => c.final);
 
@@ -174,6 +176,71 @@ export default function App() {
     newTest();
   };
 
+  // ---- Phones (Hub) ----
+  const [phones, setPhones] = useState([]);
+  const [phoneError, setPhoneError] = useState('');
+  const phoneSessions = useRef({}); // serial -> answers so far, if it was unplugged part-way
+  const [history, setHistory] = useState([]);
+  const phoneSel = phones.find((p) => p.state === 'device') || phones[0] || null;
+  const phoneSerial = phoneSel ? phoneSel.serial : null;
+  useEffect(() => {
+    if (kind !== 'hub') return undefined;
+    bridge.phones().then(setPhones);
+    const known = new Set();
+    const a = bridge.onPhones((list) => {
+      setPhones(list);
+      // A phone just plugged in on the start screen: pick the Phone / tablet tile
+      for (const p of list) if (!known.has(p.serial)) { known.add(p.serial); if (screenRef.current === 'start') { setDevice('phone'); setNotice('Phone plugged in'); } }
+      for (const s of [...known]) if (!list.some((p) => p.serial === s)) known.delete(s);
+    });
+    const b = bridge.onPhonesError(setPhoneError);
+    return () => { a(); b(); };
+  }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const phoneDetails = phoneSel && phoneSel.details;
+  // The CeX listing is looked up from the phone's name and storage
+  useEffect(() => {
+    if (device === 'phone' && phoneDetails && screenRef.current === 'start') setModel([phoneDetails.name, phoneDetails.storage].filter(Boolean).join(' '));
+  }, [device, phoneDetails && phoneDetails.serial]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Open the test on the phone as soon as it's ready (it shows "Connected" with a Start button)
+  useEffect(() => {
+    if (device === 'phone' && phoneDetails && !phoneSel.opened && screen === 'start') bridge.phoneAction(phoneSerial, 'open');
+  }, [device, phoneSerial, phoneDetails && phoneDetails.serial, screen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // This phone's earlier tests (by serial or IMEI)
+  useEffect(() => {
+    if (!phoneDetails) { setHistory([]); return; }
+    bridge.results().then((all) => setHistory(all.filter((r) => r.device === 'phone' && ((phoneDetails.imei && r.imei === phoneDetails.imei) || r.serial === phoneDetails.hwSerial))));
+  }, [phoneDetails && phoneDetails.serial]); // eslint-disable-line react-hooks/exhaustive-deps
+  // START pressed on the phone itself
+  useEffect(() => {
+    if (kind !== 'hub') return undefined;
+    return bridge.onPhoneEvent((e) => {
+      if (e.type === 'start' && screenRef.current === 'start') { setDevice('phone'); start(); }
+      else if (e.type === 'devOff') bridge.phoneAction(e.serial, 'devOff');
+    });
+  }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Unplugged part-way: keep the answers so plugging it back in can carry on
+  useEffect(() => {
+    if (kind !== 'hub') return undefined;
+    return bridge.onPhoneGone(({ serial }) => {
+      if (device !== 'phone' || screenRef.current !== 'run' || serial !== phoneSerial) return;
+      const done = Object.keys(manual).length;
+      phoneSessions.current[serial] = { manual, startedAt, step: done + 1, total: manualItems.length };
+      newTest();
+      setDevice('phone');
+      setNotice('Phone unplugged. Plug it back in to carry on where you left off.');
+    });
+  }, [kind, device, phoneSerial, manual, startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resume = phoneSerial ? phoneSessions.current[phoneSerial] : null;
+  const resumePhone = () => {
+    const r = phoneSessions.current[phoneSerial];
+    delete phoneSessions.current[phoneSerial];
+    setManual(r.manual); setStartedAt(r.startedAt); setFinishedAt(null); setJumpTo(null); setRunId((n) => n + 1); setScreen('run');
+  };
+  // Finished: the phone shows its before-sale checklist
+  useEffect(() => {
+    if (device === 'phone' && phoneSerial && screen === 'result') bridge.phoneAction(phoneSerial, 'goto', 'done');
+  }, [device, phoneSerial, screen]);
+
   // ---- Link to the hub (laptop app) / saving results (hub) ----
   const [link, setLink] = useState(null);
   const [sent, setSent] = useState(null); // where this test's report went: { sent, hub } or { waiting }
@@ -182,7 +249,7 @@ export default function App() {
     bridge.linkStatus().then(setLink);
     return bridge.onLink(setLink);
   }, [kind]);
-  const testId = startedAt ? `${(isComputer && scan.info && scan.info.serial) || device}-${startedAt}` : null;
+  const testId = startedAt ? `${(isComputer && scan.info && scan.info.serial) || (device === 'phone' && phoneSerial) || device}-${startedAt}` : null;
   const machineTitle = isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : (model.trim() || (dev ? dev.name : ''));
   const tester = (() => { try { return localStorage.getItem('pts-tester') || ''; } catch { return ''; } })();
   const answered = manualItems.filter((c) => manual[c.id] && manual[c.id].status).length;
@@ -201,7 +268,8 @@ export default function App() {
     const t = setTimeout(() => {
       bridge.linkSend('report', {
         id: testId, device, title: title || machineTitle, verdict, tester, testOrder, boxId,
-        serial: isComputer && scan.info ? scan.info.serial || '' : '', startedAt, finishedAt, text: reportText,
+        serial: isComputer && scan.info ? scan.info.serial || '' : device === 'phone' && phoneDetails ? phoneDetails.hwSerial : '', imei: device === 'phone' && phoneDetails ? phoneDetails.imei || '' : '',
+        startedAt, finishedAt, text: reportText,
         counts: { pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length, na: rows.filter((r) => r.status === 'na').length }
       }).then(setSent);
     }, 1200);
@@ -252,12 +320,12 @@ export default function App() {
       {screen !== 'start' && screen !== 'results' && <Header deviceLabel={deviceLabel} startedAt={startedAt} finishedAt={finishedAt} right={headerRight} version={appInfo.uiVersion} onHome={goHome} />}
 
       {(screen === 'start' || screen === 'results') && (
-        <Start kind={kind} page={screen === 'results' ? 'results' : 'start'} onPage={(p) => setScreen(p === 'results' ? 'results' : 'start')} link={link} copy={bridge.copy} machineLabel={isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : ''} colour={colour} setColour={setColour} scan={scan} detectedType={detectedType} title={title} specDiff={specDiff} device={device} setDevice={setDevice} model={model} setModel={setModel} listing={listing} setListing={setListing} boxId={boxId} setBoxId={setBoxId} counts={counts} onStart={start}
+        <Start phones={phones} phone={phoneSel} phoneError={phoneError} resume={device === 'phone' ? resume : null} onResume={resumePhone} onFresh={() => { delete phoneSessions.current[phoneSerial]; setRunId((n) => n + 1); start(); }} history={history} kind={kind} page={screen === 'results' ? 'results' : 'start'} onPage={(p) => setScreen(p === 'results' ? 'results' : 'start')} link={link} copy={bridge.copy} machineLabel={isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : ''} colour={colour} setColour={setColour} scan={scan} detectedType={detectedType} title={title} specDiff={specDiff} device={device} setDevice={setDevice} model={model} setModel={setModel} listing={listing} setListing={setListing} boxId={boxId} setBoxId={setBoxId} counts={counts} onStart={start}
           autoRows={rows.filter((r) => r.auto && r.status !== 'na')} version={appInfo.uiVersion} update={update}
           onRescan={() => runScan(false)} onReload={() => bridge.reload()} />
       )}
       {screen === 'run' && (
-        <Runner key={(jumpTo || 'run') + runId} startAt={jumpTo} items={manualItems} results={manual} setResult={setResult} setNote={setNote} onFinish={finish} model={model} setModel={setModel} isMac={device === 'mac'} info={isComputer ? scan.info : null} />
+        <Runner key={(jumpTo || 'run') + runId} startAt={jumpTo} items={manualItems} results={manual} setResult={setResult} setNote={setNote} onFinish={finish} model={model} setModel={setModel} isMac={device === 'mac'} info={isComputer ? scan.info : null} phone={device === 'phone' ? phoneSel : null} />
       )}
       {screen === 'result' && (
         <Result
@@ -289,6 +357,7 @@ export default function App() {
           resetAt={resetAt}
           reportName={`${testOrder ? testOrder + '_' : ''}${(scan.info && isComputer && scan.info.serial) || (dev ? dev.name : 'device')}_${new Date(startedAt || Date.now()).toISOString().slice(0, 16).replace(/[T:]/g, '-')}`}
           onReportText={setReportText}
+          extra={device === 'phone' ? <PhoneBeforeSale phone={phoneSel} /> : null}
           kind={kind}
           sent={sent}
           link={link}

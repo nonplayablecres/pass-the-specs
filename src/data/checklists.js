@@ -27,8 +27,8 @@ export const DEVICE_TYPES = [
   { id: 'midi', name: 'MIDI / DJ', list: 'midi', ready: true, icon: 'M2 6h20v12H2zM6 6v7M10 6v7M14 6v7M18 6v7M5 16h2M9 16h2M13 16h2M17 16h2' },
   { id: 'gpu', name: 'GPU', list: 'gpu', ready: true, icon: 'M2 7h20v10H2zM5 17v3M7 12a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0M15 10h4M15 14h4' },
   { id: 'drive', name: 'Drive', list: 'drive', ready: true, icon: 'M3 6h18v12H3zM7 14h.01M11 14h6M3 10h18' },
-  { id: 'tablet', name: 'Tablet', ready: false, icon: 'M5 3h14v18H5zM11 18h2' },
-  { id: 'phone', name: 'Phone', ready: false, icon: 'M8 2h8v20H8zM11 18h2' }
+  // Phones and tablets: Hub only (needs the phone tools that ship with the Hub)
+  { id: 'phone', name: 'Phone / tablet', list: 'phone', ready: true, hubOnly: true, icon: 'M7 2h10v20H7zM11 18h2' }
 ];
 
 const M = 'Main inspection';
@@ -146,9 +146,26 @@ export const MIDI_CHECKS = [
   { id: 'x6', section: M, title: 'Physical condition', how: 'No missing knobs or fader caps, sockets firm, no cracks. Power supply included if it needs one.' }
 ];
 
+// Phones / tablets: each step shows on the phone itself (see electron/phone-web). PASS / FAIL / SKIP
+// on either the phone or the PC moves both on.
+const P = 'On the phone';
+export const PHONE_CHECKS = [
+  { id: 'p01', section: P, title: 'Buttons', how: 'Press volume up, volume down, then power. Each one ticks on the phone and here as it’s pressed.', tool: 'phone', step: 'buttons' },
+  { id: 'p02', section: P, title: 'Display', how: 'Tap through the six colours looking for dots, lines or marks, then drag over every square of the touch grid.', tool: 'phone', step: 'display' },
+  { id: 'p03', section: P, title: 'Camera', how: 'Hold it at something detailed. It photographs with every lens and fires the flash by itself. Check the photos.', tool: 'phone', step: 'camera' },
+  { id: 'p04', section: P, title: 'Vibration', how: 'Hold the phone: it buzzes three times by itself.', tool: 'phone', step: 'vibration' },
+  { id: 'p05', section: P, title: 'Light + proximity', how: 'Cover the top of the screen with your hand, then take it away. The light level is read here.', tool: 'phone', step: 'light' },
+  { id: 'p06', section: P, title: 'Speakers', how: 'Plays through the bottom speaker by itself and checks the phone heard it. Listen for crackle.', tool: 'phone', step: 'speakers' },
+  { id: 'p07', section: P, title: 'Microphone', how: 'Records three seconds and plays it back. Say a few words while it records.', tool: 'phone', step: 'mic' },
+  { id: 'p08', section: P, title: 'Frequency', how: 'Four tones play by themselves, low to very high, and the phone listens for each one.', tool: 'phone', step: 'frequency' },
+  { id: 'p09', section: P, title: 'Movement', how: 'Tilt to roll the ball into each corner, then turn round once for the compass.', tool: 'phone', step: 'movement' },
+  { id: 'p10', section: P, title: 'Call', how: 'Tap CALL 123 on the phone, listen through the earpiece, cover the top while it rings (the screen should go black), then hang up.', tool: 'phone', step: 'call' },
+  { id: 'p11', section: P, title: 'Fingerprint + face', how: 'Add a fingerprint when the phone asks and unlock with it. Then face unlock, if it has it. The factory reset removes them.', tool: 'phone', step: 'unlock' }
+];
+
 const LISTS = {
   console: CONSOLE_CHECKS, controller: CONTROLLER_CHECKS, monitor: MONITOR_CHECKS, headphones: HEADPHONE_CHECKS,
-  microphone: MIC_CHECKS, keyboard: KEYBOARD_CHECKS, mouse: MOUSE_CHECKS, drive: DRIVE_CHECKS, gpu: GPU_CHECKS, midi: MIDI_CHECKS, computer: COMPUTER_CHECKS
+  microphone: MIC_CHECKS, keyboard: KEYBOARD_CHECKS, mouse: MOUSE_CHECKS, drive: DRIVE_CHECKS, gpu: GPU_CHECKS, midi: MIDI_CHECKS, phone: PHONE_CHECKS, computer: COMPUTER_CHECKS
 };
 
 export function checksFor(deviceType) {

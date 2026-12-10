@@ -6,6 +6,7 @@ import { Lockup } from '../components/Logo.jsx';
 import HubPanel from '../components/HubPanel.jsx';
 import LinkBadge from '../components/LinkBadge.jsx';
 import Results from './Results.jsx';
+import PhoneConnect from '../components/PhoneConnect.jsx';
 
 const MODEL_HINT = {
   monitor: 'Found automatically when you run the screen tests, or type it',
@@ -19,7 +20,7 @@ const MODEL_HINT = {
   controller: 'e.g. DualSense'
 };
 
-export default function Start({ kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
+export default function Start({ phones = [], phone = null, phoneError = '', resume = null, onResume, onFresh, history = [], kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
   const parsed = parseListing(listing);
   const info = scan.info;
   const current = DEVICE_TYPES.find((d) => d.id === device);
@@ -94,7 +95,7 @@ export default function Start({ kind = 'both', machineLabel = '', page = 'start'
 
         {kind !== 'machine' && (
         <div className={'types' + (kind === 'hub' ? ' hub' : '')} role="group" aria-label="Device type">
-          {DEVICE_TYPES.filter((t) => t.ready && (kind !== 'hub' || t.list !== 'computer')).map((t) => (
+          {DEVICE_TYPES.filter((t) => t.ready && (kind === 'hub' ? t.list !== 'computer' : !t.hubOnly)).sort((a, b) => (kind === 'hub' ? (b.id === 'phone') - (a.id === 'phone') : 0)).map((t) => (
             <button key={t.id} type="button" className="type" aria-pressed={device === t.id}
               disabled={!t.ready || (t.list === 'computer' && detectedType && t.id !== detectedType)}
               title={t.list === 'computer' && detectedType && t.id !== detectedType ? `This machine is a ${detectedType}` : undefined}
@@ -129,7 +130,11 @@ export default function Start({ kind = 'both', machineLabel = '', page = 'start'
           </div>
         )}
 
-        {!isComputer && current && current.ready && (
+        {current && current.id === 'phone' && (
+          <PhoneConnect phones={phones} phone={phone} error={phoneError} resume={resume} onResume={onResume} onFresh={onFresh} history={history} />
+        )}
+
+        {!isComputer && current && current.ready && current.id !== 'phone' && (
           <div>
             <label className="field">Model (optional, for the CeX listing)
               <input value={model} onChange={(e) => setModel(e.target.value)} placeholder={MODEL_HINT[device] || 'e.g. the model name on the box or label'} />
@@ -158,10 +163,12 @@ export default function Start({ kind = 'both', machineLabel = '', page = 'start'
           </div>
         )}
 
-        <button type="button" className="btn primary big" onClick={onStart} disabled={!current || !current.ready || (isComputer && scan.loading)}>
-          <span>{current ? `START ${current.name.toUpperCase()} TEST` : 'PICK WHAT YOU’RE TESTING'}</span>
+        {!(current && current.id === 'phone' && resume) && (
+        <button type="button" className="btn primary big" onClick={onStart} disabled={!current || !current.ready || (isComputer && scan.loading) || (current.id === 'phone' && !(phone && phone.details && !(phone.details.locks || []).length))}>
+          <span>{!current ? 'PICK WHAT YOU’RE TESTING' : current.id === 'phone' ? (phone && phone.details ? 'START PHONE TEST' : 'WAITING FOR A PHONE') : `START ${current.name.toUpperCase()} TEST`}</span>
           <span className="pixel">▶</span>
         </button>
+        )}
 
         <span className="count-line">
           {checksFor(device).length ? `${counts.manual} quick checks` : ''}
