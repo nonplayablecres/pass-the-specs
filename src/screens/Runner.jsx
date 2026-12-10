@@ -26,7 +26,7 @@ import Drain from '../tools/Drain.jsx';
 import PhoneStep from '../tools/PhoneStep.jsx';
 import { IOS_PHONE } from '../data/checklists.js';
 
-function Tool({ check, isMac, info, report, model, setModel, phone }) {
+function Tool({ check, isMac, info, report, model, setModel, phone, onBack, progress }) {
   switch (check.tool) {
     case 'keys': return <Keyboard isMac={isMac} report={report} />;
     case 'keysFull': return <Keyboard isMac={isMac} full report={report} />;
@@ -51,14 +51,14 @@ function Tool({ check, isMac, info, report, model, setModel, phone }) {
     case 'profiles': return isMac ? <Profiles report={report} /> : null;
     case 'mobicode': return <Mobicode info={info} />;
     case 'fingerprint': return <Fingerprint report={report} isMac={isMac} />;
-    case 'phone': return <PhoneStep key={check.id} check={check} phone={phone} report={report} />;
+    case 'phone': return <PhoneStep key={check.id} check={check} phone={phone} report={report} onBack={onBack} progress={progress} />;
     default: return null;
   }
 }
 
 // items: the checks that need a person. Anything not applicable was already
 // detected and skipped, so the only answers are Pass or Fail.
-export default function Runner({ items: rawItems, results, setResult, setNote, onFinish, isMac, info, startAt, model, setModel, phone }) {
+export default function Runner({ items: rawItems, results, setResult, setNote, onFinish, isMac, info, startAt, model, setModel, phone, phoneBar = null }) {
   const items = phone && phone.kind === 'ios' ? rawItems.map((c) => (IOS_PHONE[c.id] ? { ...c, ...IOS_PHONE[c.id] } : c)) : rawItems;
   const firstOpen = items.findIndex((c) => !results[c.id]);
   const jump = startAt ? items.findIndex((c) => c.id === startAt) : -1;
@@ -108,6 +108,7 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
 
   return (
     <>
+      {phoneBar}
       <nav className="progress" aria-label="Progress">
         {items.map((c, i) => {
           const res = results[c.id];
@@ -132,7 +133,7 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
             </div>
 
             {check.hint && <div className="hint">{check.hint}</div>}
-            <Tool check={check} isMac={isMac} info={info} report={report} model={model} setModel={setModel} phone={phone} />
+            <Tool check={check} isMac={isMac} info={info} report={report} model={model} setModel={setModel} phone={phone} onBack={() => setIdx((i) => Math.max(0, i - 1))} progress={{ items, results, idx }} />
 
             <div className="answer">
               <button type="button" className={'a-fail' + (r && r.status === 'fail' ? ' on' : '')} onClick={() => answer('fail')}>FAIL <span className="key">F</span></button>

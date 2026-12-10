@@ -268,7 +268,7 @@ export const bridge = {
   },
   async hubInfo() {
     if (hasShell && window.pts.hubInfo) return window.pts.hubInfo();
-    return { code: '20', address: '192.168.1.20', name: 'MAIN-PC', linkCode: 'K7P4-9XQ2', online: !/offline/.test(window.location.search), phoneUrl: 'https://nonplayablecres.github.io/pass-the-specs/phone/#c=K7P49XQ2' };
+    return { code: '20', address: '192.168.1.20', name: 'MAIN-PC', linkCode: 'K7P4-9XQ2', online: !/offline/.test(window.location.search), phoneUrl: 'https://nonplayablecres.github.io/pass-the-specs/phone/#c=K7P49XQ2', iphone: /nodriver/.test(window.location.search) ? { tools: true, driver: false, error: 'ERROR: Unable to retrieve device list!' } : { tools: true, driver: true } };
   },
   async hubNewCode() {
     if (hasShell && window.pts.hubNewCode) return window.pts.hubNewCode();

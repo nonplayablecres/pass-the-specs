@@ -65,7 +65,7 @@ function soldSize(bytes) {
 async function list() {
   if (!haveTools()) return { tools: false, driver: null, udids: [] };
   const r = await run('idevice_id', ['-l'], 8000);
-  if (!r.ok) return { tools: !/missing/.test(r.err), driver: false, udids: [] };
+  if (!r.ok) return { tools: !/missing/.test(r.err), driver: false, error: (r.err || r.out).split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] || '', udids: [] };
   return { tools: true, driver: true, udids: r.out.split(/\r?\n/).map((s) => s.trim()).filter((s) => /^[0-9A-Fa-f-]{20,}$/.test(s)) };
 }
 

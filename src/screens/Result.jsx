@@ -76,6 +76,31 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
 // rows: every check with { id, title, status, detail, note, auto }
 const SAVED = new Map();
 
+// Laptop app, not linked yet: link from the result page too (not only at the start)
+function LinkHere() {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const tidy = (v) => { const c = v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8); return c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4)}` : c; };
+  const go = async (e) => {
+    e.preventDefault();
+    setBusy(true); setErr('');
+    const r = await bridge.linkCode(code);
+    setBusy(false);
+    if (!r || !r.ok) setErr((r && r.error) || 'The hub didn’t answer. Check the code.');
+  };
+  return (
+    <form className="link-here" onSubmit={go}>
+      <span className="link-here-head"><b>NOT LINKED TO THE HUB</b><span>optional</span></span>
+      <span className="link-here-row">
+        <input value={code} onChange={(e) => { setCode(tidy(e.target.value)); setErr(''); }} placeholder="HUB CODE" aria-label="Hub code" autoCapitalize="characters" spellCheck={false} maxLength={9} />
+        <button type="submit" className="btn" disabled={busy || code.replace('-', '').length < 8}>{busy ? '…' : 'LINK'}</button>
+      </span>
+      <span className="link-here-note">{err || 'Type the code from the hub’s screen and SAVE sends it there. Without it, the report saves to the USB stick.'}</span>
+    </form>
+  );
+}
+
 export default function Result({ kind, sent, link, onSend, saveKey, extra, onReportData, onEvent, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
   const [copied, setCopied] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -288,6 +313,7 @@ export default function Result({ kind, sent, link, onSend, saveKey, extra, onRep
               <input value={testOrder} onChange={(e) => setTestOrder(e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. ET1011444" />
             </label>
           )}
+          {kind === 'machine' && !(link && link.status === 'linked') && <LinkHere />}
           <button type="button" className={'btn ' + (saved && !dirty ? 'saved' : 'primary')} style={{ marginTop: 8 }} onClick={save} disabled={saving}>
             {saving ? 'SAVING…' : saved && !dirty ? `✓ SAVED ${new Date(saved.at).toTimeString().slice(0, 5)}` : saved ? 'SAVE CHANGES' : kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE REPORT'}
           </button>

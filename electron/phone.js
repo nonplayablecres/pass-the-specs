@@ -212,6 +212,11 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
       listChanged();
       tell(id, { type: 'hello', details: p.details, step: p.step || null });
       if (fresh) log('iPhone linked', id);
+    } else if (msg.t === 'phone-bye') {
+      // Safari closed the page: gone straight away (unless it's still plugged in)
+      const p = phones.get(id);
+      if (p && !p.usb) { phones.delete(id); emit('pts:phone-gone', { serial: id }); listChanged(); }
+      else if (p) { p.opened = false; listChanged(); }
     } else if (msg.t === 'phone-ping') {
       const p = phones.get(id); if (p) { p.seen = Date.now(); p.peer = msg.from; }
     } else if (msg.t === 'phone-send') {
@@ -220,12 +225,15 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
       fromPage(id, msg.body || {});
     }
   }
-  // iPhones that went quiet for 20 minutes are dropped (their answers are kept, like an unplugged phone)
+  // A phone page that's gone quiet for 30 seconds is treated as gone (its answers are kept, like an
+  // unplugged phone, so scanning again carries on). Still plugged in: only the page is marked closed.
   setInterval(() => {
     for (const [id, p] of phones) {
-      if (p.remote && !p.usb && Date.now() - (p.seen || 0) > 20 * 60 * 1000) { phones.delete(id); emit('pts:phone-gone', { serial: id }); listChanged(); }
+      if (!p.remote || !p.opened || Date.now() - (p.seen || 0) <= 30000) continue;
+      if (!p.usb) { phones.delete(id); emit('pts:phone-gone', { serial: id }); } else p.opened = false;
+      listChanged();
     }
-  }, 60000);
+  }, 5000);
 
   // adb sees phones as "device" (ready), "unauthorized" (waiting for Allow) or "offline"
   async function poll() {
@@ -269,7 +277,8 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
     iphoneBusy = true;
     try {
       const l = await iphone.list();
-      iphoneState = { tools: l.tools, driver: l.driver };
+      if (l.driver === false && iphoneState.driver !== false) log('iphone driver', l.error || 'not answering');
+      iphoneState = { tools: l.tools, driver: l.driver, error: l.error || '' };
       const seen = new Set();
       for (const udid of l.udids) {
         const id = iphone.idFor(udid);

@@ -23,7 +23,7 @@ export const Mark = ({ st, size = 20 }) => {
 const isToday = (t) => t && new Date(t).toDateString() === new Date().toDateString();
 
 // Hub start screen, right-hand side: laptops being tested right now + today's numbers
-export default function HubPanel() {
+export default function HubPanel({ phoneRows = [] }) {
   const [linked, setLinked] = useState([]);
   const [results, setResults] = useState([]);
   const [hub, setHub] = useState(null);
@@ -64,10 +64,20 @@ export default function HubPanel() {
       )}
       <div className="side-card">
         <div className="side-head">
-          <span className="side-title">LINKED MACHINES</span>
-          <span className="pixel">{linked.length}</span>
+          <span className="side-title">LINKED</span>
+          <span className="pixel">{linked.length + phoneRows.length}</span>
         </div>
-        {linked.length === 0 && <span className="side-note">None right now. Open Pass the Specs on a laptop or Mac and type the hub code: it shows up here while it’s tested.</span>}
+        {linked.length === 0 && phoneRows.length === 0 && <span className="side-note">Nothing right now. Phones on the hub and laptops or Macs with the hub code show up here while they’re tested.</span>}
+        {phoneRows.map((m) => (
+          <div key={m.serial} className={'linked-row ' + m.st}>
+            <div className="linked-top">
+              <Icon id="phone" />
+              <span className="linked-name"><b>{m.name}</b><span>{m.sub}</span></span>
+              <Mark st={m.st} />
+            </div>
+            <div className="linked-bar"><div style={{ width: m.pct + '%' }} /></div>
+          </div>
+        ))}
         {linked.map((m) => {
           const pct = m.done ? 100 : m.total ? Math.round((Math.min(m.step || 0, m.total) / m.total) * 100) : 0;
           const st = m.done ? (m.verdict === 'FAIL' ? 'fail' : 'pass') : 'now';

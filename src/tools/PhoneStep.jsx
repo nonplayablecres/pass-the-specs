@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { bridge } from '../lib/bridge.js';
+import { Mark } from '../components/HubPanel.jsx';
 
 // One phone step on the PC. The phone shows the step itself; this mirrors it, shows what the
 // hub reads over USB (buttons, light level, the call, fingerprint) and passes answers along.
@@ -7,7 +8,7 @@ import { bridge } from '../lib/bridge.js';
 // (in the runner) move the phone on.
 const KEY_NAMES = { volup: 'Volume up', voldown: 'Volume down', power: 'Power / side key' };
 
-export default function PhoneStep({ check, phone, report }) {
+export default function PhoneStep({ check, phone, report, onBack = () => {}, progress = null }) {
   const serial = phone && phone.serial;
   const step = check.step;
   const [keys, setKeys] = useState([]);
@@ -36,10 +37,11 @@ export default function PhoneStep({ check, phone, report }) {
       } else if (e.type === 'key') setKeys((k) => (k.includes(e.key) ? k : [...k, e.key]));
       else if (e.type === 'photo') setPhotos((p) => [...p, { lens: e.lens, src: e.dataUrl, dark: e.dark }]);
       else if (e.type === 'live') setLive((l) => ({ ...l, ...e.data }));
+      else if (e.type === 'back') onBack();
       else if (e.type === 'call') bridge.phoneAction(serial, 'call');
       else if (e.type === 'fingerprint') bridge.phoneAction(serial, 'fingerprint');
     });
-  }, [serial, step, report, photos.length]);
+  }, [serial, step, report, photos.length, onBack]);
 
   // What the hub reads over USB for some steps
   useEffect(() => {
@@ -101,7 +103,7 @@ export default function PhoneStep({ check, phone, report }) {
   return (
     <div className="phone-step">
       <div className="phone-step-main">
-        <span className="tool-top" style={{ marginBottom: 0 }}><span>ON THE PHONE · PASS OR FAIL ON EITHER, BOTH STAY IN STEP</span></span>
+        <div className="phone-waiting-line" role="status"><span className="dot wait" />Waiting for the answer on the phone… or answer here.</div>
         {readings.length > 0 && (
           <div className="phone-readings">
             {readings.map(([name, val, st]) => (
@@ -119,9 +121,29 @@ export default function PhoneStep({ check, phone, report }) {
         {step === 'call' && call !== 'idle' && <button type="button" className="btn" onClick={() => bridge.phoneAction(serial, 'hangup')}>HANG UP + BACK TO THE TEST</button>}
         {step === 'unlock' && <button type="button" className="btn" onClick={() => bridge.phoneAction(serial, 'back')}>BACK TO THE TEST ON THE PHONE</button>}
       </div>
-      <div className="phone-mirror" aria-label="The phone's screen">
-        <span className="side-label" style={{ paddingTop: 0 }}>LIVE FROM THE PHONE</span>
-        <div className="phone-mirror-frame">{screen ? <img src={screen} alt="" /> : <span>The phone’s screen shows here</span>}</div>
+      <div className="phone-side">
+        {progress && (
+          <div className="phone-progress" aria-label="Progress">
+            <span className="side-label" style={{ paddingTop: 0 }}>PROGRESS</span>
+            {progress.items.map((c, i) => {
+              const r = progress.results[c.id];
+              const st = r && r.status === 'pass' ? 'pass' : r && r.status === 'fail' ? 'fail' : r && r.status === 'skip' ? 'skip' : i === progress.idx ? 'now' : 'todo';
+              return (
+                <div key={c.id} className={'phone-progress-row ' + st}>
+                  <Mark st={st === 'skip' ? 'warn' : st} size={20} />
+                  <span className="name">{c.title}</span>
+                  <span className="val">{st === 'pass' ? 'passed' : st === 'fail' ? 'failed' : st === 'skip' ? 'skipped' : st === 'now' ? 'now' : ''}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {phone.kind !== 'ios' && screen && (
+          <div className="phone-mirror" aria-label="The phone's screen">
+            <span className="side-label" style={{ paddingTop: 0 }}>LIVE FROM THE PHONE</span>
+            <div className="phone-mirror-frame"><img src={screen} alt="" /></div>
+          </div>
+        )}
       </div>
     </div>
   );

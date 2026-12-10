@@ -20,7 +20,7 @@ const MODEL_HINT = {
   controller: 'e.g. DualSense'
 };
 
-export default function Start({ phoneTabs = null, phones = [], phone = null, phoneError = '', resume = null, onResume, onFresh, history = [], kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
+export default function Start({ phoneTabs = null, dropped = [], onDiscard = () => {}, phoneRows = [], phones = [], phone = null, phoneError = '', resume = null, onResume, onFresh, history = [], kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
   const parsed = parseListing(listing);
   const info = scan.info;
   const current = DEVICE_TYPES.find((d) => d.id === device);
@@ -133,7 +133,7 @@ export default function Start({ phoneTabs = null, phones = [], phone = null, pho
         {current && current.id === 'phone' && (
           <>
             {phoneTabs}
-            <PhoneConnect phones={phones} phone={phone} error={phoneError} resume={resume} onResume={onResume} onFresh={onFresh} history={history} model={model} setModel={setModel} />
+            <PhoneConnect phones={phones} phone={phone} error={phoneError} history={history} model={model} setModel={setModel} dropped={dropped} onDiscard={onDiscard} />
           </>
         )}
 
@@ -180,7 +180,7 @@ export default function Start({ phoneTabs = null, phones = [], phone = null, pho
         </span>
       </div>
 
-      {kind === 'hub' && <HubPanel />}
+      {kind === 'hub' && <HubPanel phoneRows={phoneRows} />}
       {showAside && (
         <aside className="home-aside" aria-label="Scan summary">
           <div className="side-card">
