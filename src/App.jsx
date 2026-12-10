@@ -141,16 +141,16 @@ export default function App() {
     onHeadphones: (name) => { setDevice('headphones'); setNotice(`${name} detected: Headphones picked`); }
   });
 
-  // Controller unplugged during its test (or on its result page): start fresh for the next one,
-  // so one pad's passes and fails never carry over to another
+  // Controller unplugged during its test (or on its result page): back to the start screen,
+  // so one pad's passes and fails never carry over. Plugging the next one in opens the test again.
   useEffect(() => {
     if (device !== 'controller' || screen === 'start') return undefined;
     const onGone = () => {
       const left = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((g) => g && g.connected);
       if (left.length) return;
-      setManual({}); setJumpTo(null); setBoxId(''); setModel(''); setLookup(null);
-      setStartedAt(Date.now()); setFinishedAt(null); setRunId((n) => n + 1); setScreen('run');
-      setNotice('Controller unplugged: test reset. Plug in the next one and press any button.');
+      setJumpTo(null);
+      newTest();
+      setNotice('Controller unplugged. Plug in the next one and press any button.');
     };
     window.addEventListener('gamepaddisconnected', onGone);
     return () => window.removeEventListener('gamepaddisconnected', onGone);
