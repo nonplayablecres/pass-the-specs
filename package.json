@@ -15,9 +15,9 @@
     "dev:web": "vite",
     "build:ui": "vite build && node scripts/zip-ui.js",
     "start": "npm run build:ui && electron .",
-    "dist": "npm run build:ui && electron-builder --win portable --publish never",
-    "dist:folder": "npm run build:ui && electron-builder --win dir --publish never",
-    "dist:mac": "npm run build:ui && electron-builder --mac zip --universal --publish never"
+    "dist:hub": "npm run build:ui && node scripts/dist.js hub win",
+    "dist:machine": "npm run build:ui && node scripts/dist.js machine win",
+    "dist:mac": "npm run build:ui && node scripts/dist.js machine mac"
   },
   "dependencies": {
     "adm-zip": "^0.5.16"

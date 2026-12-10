@@ -64,7 +64,7 @@ const BY_ID = {
   m1: P.id, m4: P.key, m5: P.clipboard, m6: P.lock, m7: P.shield, m8: P.power, m9: P.unlock, v6: P.pin, m10: P.building,
   m11: P.cpu, m12: P.trackpad, m13: P.finger, m14: dev('keyboard'), m15: P.touch, m16: P.screen, m17: P.wifi, m18: P.speaker,
   m19: P.camera, m20: dev('microphone'), m21: P.usb, m22: P.card, m23: P.eject, m24: P.battery, m31: P.drain, m25: P.disc,
-  m26: P.bug, m28: P.windows, m29: P.password, m27: P.reset, m30: P.trash,
+  m26: P.bug, m28: P.windows, m29: P.password, m27: P.reset, m30: P.trash, m32: P.cube, m33: P.heart,
   c4: P.power, c5: dev('controller'), c6: P.disc, c7: P.eject, c8: P.hdmi, c9: P.wifi, c10: P.usb, c11: P.fan, c12: P.account, c13: P.reset,
   p2: dev('controller'), p3: P.bolt, p4: P.bluetooth, p5: dev('headphones'),
   mo1: P.plug, mo2: P.screen, mo3: P.sun, mo4: P.stripes, mo5: P.eye, mo6: P.pulse, mo7: P.menu,

@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react';
+import { bridge } from '../lib/bridge.js';
+import { DEVICE_TYPES } from '../data/checklists.js';
+
+const icon = (id) => (DEVICE_TYPES.find((d) => d.id === id) || DEVICE_TYPES[0]).icon;
+const Icon = ({ id, size = 24 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true" style={{ flex: 'none' }}><path d={icon(id)} /></svg>
+);
+export const Mark = ({ st, size = 20 }) => {
+  if (st === 'pass' || st === 'fail') {
+    return (
+      <span className={'mark ' + st} style={{ width: size, height: size }}>
+        <svg width={size / 2 + 2} height={size / 2 + 2} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={st === 'pass' ? 'M5 12.5l4.5 4.5L19 7.5' : 'M7 7l10 10M17 7L7 17'} />
+        </svg>
+      </span>
+    );
+  }
+  if (st === 'warn') return <span className="mark warn" style={{ width: size, height: size }}>!</span>;
+  return <span className={'mark ' + (st || 'todo')} style={{ width: size, height: size }} />;
+};
+
+const isToday = (t) => t && new Date(t).toDateString() === new Date().toDateString();
+
+// Hub start screen, right-hand side: laptops being tested right now + today's numbers
+export default function HubPanel() {
+  const [linked, setLinked] = useState([]);
+  const [results, setResults] = useState([]);
+  const [hub, setHub] = useState(null);
+  useEffect(() => {
+    bridge.linked().then(setLinked);
+    bridge.results().then(setResults);
+    bridge.hubInfo().then(setHub);
+    const a = bridge.onLinked(setLinked);
+    const b = bridge.onResultAdded(() => bridge.results().then(setResults));
+    return () => { a(); b(); };
+  }, []);
+  const today = results.filter((r) => isToday(r.finishedAt || r.savedAt));
+  const passed = today.filter((r) => r.verdict === 'PASS').length;
+  const failed = today.filter((r) => r.verdict === 'FAIL').length;
+  return (
+    <aside className="home-aside" aria-label="Linked machines">
+      <div className="side-card">
+        <div className="side-head">
+          <span className="side-title">LINKED MACHINES</span>
+          <span className="pixel">{linked.length}</span>
+        </div>
+        {linked.length === 0 && <span className="side-note">None right now. Open Pass the Specs on a laptop or Mac on this network and it shows up here by itself.</span>}
+        {linked.map((m) => {
+          const pct = m.done ? 100 : m.total ? Math.round((Math.min(m.step || 0, m.total) / m.total) * 100) : 0;
+          const st = m.done ? (m.verdict === 'FAIL' ? 'fail' : 'pass') : 'now';
+          return (
+            <div key={m.id} className={'linked-row ' + st}>
+              <div className="linked-top">
+                <Icon id={m.device || 'laptop'} />
+                <span className="linked-name">
+                  <b>{m.machine || 'Laptop'}</b>
+                  <span>{[m.tester, m.done ? (m.verdict === 'FAIL' ? 'failed · report saved' : 'passed · report saved') : `step ${m.step || 0} of ${m.total || '?'}${m.current ? ' · ' + m.current : ''}`].filter(Boolean).join(' · ')}</span>
+                </span>
+                <Mark st={st} />
+              </div>
+              <div className="linked-bar"><div style={{ width: pct + '%' }} /></div>
+            </div>
+          );
+        })}
+        {hub && hub.code && <span className="side-note">Laptop can’t find the hub? Type code <b>{hub.code}</b> on it ({hub.address}).</span>}
+      </div>
+      <div className="side-card">
+        <span className="side-label" style={{ paddingTop: 0 }}>TODAY</span>
+        <div className="side-row"><span>Tested</span><b>{today.length}</b></div>
+        <div className="side-row"><span>Passed</span><b style={{ color: 'var(--green-text)' }}>{passed}</b></div>
+        <div className="side-row"><span>Failed</span><b style={{ color: 'var(--red-text)' }}>{failed}</b></div>
+      </div>
+    </aside>
+  );
+}
+
+export { Icon };

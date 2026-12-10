@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import CheckIcon from '../components/CheckIcon.jsx';
+import { Mark } from '../components/HubPanel.jsx';
 import JsBarcode from 'jsbarcode';
 import { formatTime } from '../components/Header.jsx';
 import { bridge } from '../lib/bridge.js';
@@ -72,7 +73,7 @@ function ListingPanel({ lookup, title, boxId, setBoxId, chosen }) {
 }
 
 // rows: every check with { id, title, status, detail, note, auto }
-export default function Result({ info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
+export default function Result({ kind, sent, link, info, colour, deviceType, startedAt, finishedAt, serial, items, results, onRetest, battery, rows, deviceName, listingName, specDiff, title, boxId, setBoxId, testOrder = '', setTestOrder, lookup, elapsed, version, onBack, onNew, onReset, resetAt, reportName, onReportText, copy }) {
   const [copied, setCopied] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -183,6 +184,17 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
 
       <main className="result">
         <section className="result-main">
+          {kind === 'machine' && (
+            <div className={'sent-panel ' + (sent && sent.sent ? 'ok' : sent && sent.waiting ? 'wait' : '')} role="status">
+              <Mark st={sent && sent.sent ? 'pass' : sent && sent.waiting ? 'warn' : 'now'} size={32} />
+              <div className="sent-text">
+                <b>{sent && sent.sent ? 'SENT TO THE HUB' : sent && sent.waiting ? 'SAVED TO THE USB STICK' : 'SENDING TO THE HUB…'}</b>
+                <span>{sent && sent.sent ? `${sent.hub || 'The hub'} has the full report. Safe to factory reset this machine.`
+                  : sent && sent.waiting ? 'The hub wasn’t reachable. Plug the stick into the hub and it picks the report up by itself.'
+                    : 'Keeps itself up to date: change the grade or test order and the hub gets the new version.'}</span>
+              </div>
+            </div>
+          )}
           <Battery battery={battery} size="big" reportFile={battReport} />
           <ListingPanel lookup={lookup} title={title} boxId={boxId} setBoxId={setBoxId} chosen={chosen} />
           {specDiff && (

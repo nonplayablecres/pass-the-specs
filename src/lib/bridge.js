@@ -96,12 +96,14 @@ export const bridge = {
     if (hasShell) return window.pts.systemInfo();
     await new Promise((r) => setTimeout(r, 700));
     const q = window.location.search;
-    const info = /custom/.test(q) ? MOCK_CUSTOM : /asus/.test(q) ? MOCK_ASUS : /mac/.test(q) ? MOCK_MAC : MOCK;
+    const info = /custom/.test(q) ? MOCK_CUSTOM : /asus/.test(q) ? MOCK_ASUS : /[?&]mac(&|$)/.test(q) ? MOCK_MAC : MOCK;
     return { ok: true, info: /touch/.test(q) ? { ...info, touch: true } : info, mock: true };
   },
   async appInfo() {
     if (hasShell) return window.pts.appInfo();
-    return { uiVersion: __APP_VERSION__, shellVersion: 'browser', platform: 'browser' };
+    // Preview: add ?hub or ?machine to the address to see each app
+    const q = window.location.search;
+    return { uiVersion: __APP_VERSION__, shellVersion: 'browser', platform: 'browser', kind: /[?&]hub(&|$)/.test(q) ? 'hub' : /[?&]machine(&|$)/.test(q) ? 'machine' : 'both' };
   },
   async copy(text) {
     if (hasShell) return window.pts.copy(text);
@@ -220,6 +222,54 @@ export const bridge = {
   },
   openUrl(url) { return hasShell ? window.pts.openUrl(url) : window.open(url, '_blank'); },
   reload() { return hasShell ? window.pts.reload() : window.location.reload(); },
+  // ---- Link between the Hub and Pass the Specs (laptops) ----
+  // The browser preview fakes it: ?machine shows "linked" (add &nohub for "not found"),
+  // ?hub shows two laptops being tested and keeps preview results in this browser.
+  async linkStatus() {
+    if (hasShell && window.pts.linkStatus) return window.pts.linkStatus();
+    const q = window.location.search;
+    return /machine/.test(q) ? (/nohub/.test(q) ? { status: 'not-found', hub: null } : { status: 'linked', hub: { name: 'MAIN-PC', address: '192.168.1.20' } }) : { status: 'off', hub: null };
+  },
+  async linkCode(code) {
+    if (hasShell && window.pts.linkCode) return window.pts.linkCode(code);
+    return /^\d+$/.test(String(code)) ? { ok: true, hub: { name: 'MAIN-PC' } } : { ok: false };
+  },
+  async linkSend(kind, payload) {
+    if (hasShell && window.pts.linkSend) return window.pts.linkSend(kind, payload);
+    if (kind === 'report') {
+      try { const all = JSON.parse(localStorage.getItem('pts-preview-results') || '{}'); all[payload.id] = { ...payload, savedAt: Date.now(), source: /machine/.test(window.location.search) ? 'laptop' : 'hub' }; localStorage.setItem('pts-preview-results', JSON.stringify(all)); } catch { /* ignore */ }
+      return /nohub/.test(window.location.search) ? { ok: true, sent: false, waiting: 'E:\\PassTheSpecs\\pts-for-hub' } : { ok: true, sent: true, hub: 'MAIN-PC' };
+    }
+    return { ok: true };
+  },
+  async linked() {
+    if (hasShell && window.pts.linked) return window.pts.linked();
+    const now = Date.now();
+    return [
+      { id: 'a', machine: 'Dell Latitude 5420', tester: 'Ashley', step: 6, total: 13, current: 'Speakers', device: 'laptop', seen: now },
+      { id: 'b', machine: 'MacBook Air M2 13"', tester: 'Chris', step: 16, total: 16, device: 'mac', done: true, verdict: 'PASS', seen: now - 60000 }
+    ];
+  },
+  async hubInfo() {
+    if (hasShell && window.pts.hubInfo) return window.pts.hubInfo();
+    return { code: '20', address: '192.168.1.20', name: 'MAIN-PC' };
+  },
+  async results() {
+    if (hasShell && window.pts.results) return window.pts.results();
+    let mine = [];
+    try { mine = Object.values(JSON.parse(localStorage.getItem('pts-preview-results') || '{}')); } catch { /* ignore */ }
+    const t = Date.now();
+    const sample = [
+      { id: 's1', device: 'laptop', title: 'Dell Latitude 5420/i5-1145G7/8GB Ram/256GB SSD/14"/W11', verdict: 'FAIL', tester: 'Ashley', testOrder: 'ET1014002', finishedAt: t - 20 * 60000, source: 'laptop', text: 'Pass the Specs v0.2.0: FAIL 21/22\nEncryption / BitLocker removed: FAIL' },
+      { id: 's2', device: 'mac', title: 'MacBook Air M2 13" 8GB 256GB', verdict: 'PASS', tester: 'Chris', testOrder: 'ET1013998', finishedAt: t - 45 * 60000, source: 'laptop', text: 'Pass the Specs v0.2.0: PASS 16/16' },
+      { id: 's3', device: 'controller', title: 'Xbox Wireless Controller', verdict: 'PASS', tester: 'Chris', finishedAt: t - 70 * 60000, source: 'hub', text: 'Pass the Specs v0.2.0: PASS 4/4' },
+      { id: 's4', device: 'drive', title: 'Samsung 970 EVO Plus 1TB', verdict: 'PASS', tester: 'Ashley', testOrder: 'ET1013990', finishedAt: t - 26 * 3600000, source: 'hub', text: 'Pass the Specs v0.2.0: PASS 4/4' }
+    ];
+    return [...mine, ...sample].sort((a, b) => (b.finishedAt || b.savedAt || 0) - (a.finishedAt || a.savedAt || 0));
+  },
+  onLink(fn) { return hasShell && window.pts.onLink ? window.pts.onLink(fn) : () => {}; },
+  onLinked(fn) { return hasShell && window.pts.onLinked ? window.pts.onLinked(fn) : () => {}; },
+  onResultAdded(fn) { return hasShell && window.pts.onResultAdded ? window.pts.onResultAdded(fn) : () => {}; },
   openRelease(url) { return hasShell ? window.pts.openRelease(url) : window.open(url, '_blank'); },
   onUpdate(fn) { return hasShell ? window.pts.onUpdate(fn) : () => {}; }
 };

@@ -686,3 +686,71 @@ button.badge.on { background: var(--red); }
 [style*="font-size: 16px"] { line-height: 24px; }
 [style*="font-size: 18px"], [style*="font-size: 20px"] { line-height: 28px; }
 [style*="font-size: 24px"] { line-height: 24px; }
+
+/* ---------- Two apps: Hub and Pass the Specs (laptop app) ---------- */
+.home-logo { display: flex; flex-direction: column; gap: 8px; }
+.app-kind { padding-left: 8px; font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 2px; color: var(--muted); }
+.start-sub { margin: 0; font-size: 18px; line-height: 28px; color: var(--text-2); }
+.types.hub { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+/* Round status marks (pass / fail / warn / now / todo) */
+.mark { flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; box-sizing: border-box; }
+.mark.pass { background: var(--green-text); color: var(--bg-deep); }
+.mark.fail { background: var(--red); color: #fff; }
+.mark.warn { background: #f59e0b; color: var(--bg-deep); font-weight: 900; font-size: 14px; }
+.mark.now { border: 2px solid var(--red); }
+.mark.now::after { content: ''; width: 40%; height: 40%; border-radius: 50%; background: var(--red); animation: pulse 1.2s ease-in-out infinite; }
+.mark.todo { border: 2px solid var(--line-strong); }
+
+/* Hub: linked machines */
+.side-note { font-size: 12px; line-height: 16px; color: var(--muted); }
+.linked-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid #26262b; }
+.linked-top { display: flex; align-items: center; gap: 12px; }
+.linked-row.now .linked-top > svg { color: var(--red); }
+.linked-row.pass .linked-top > svg { color: var(--green-text); }
+.linked-row.fail .linked-top > svg { color: var(--red-text); }
+.linked-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.linked-name b { font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linked-name span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.linked-bar { height: 4px; background: #26262b; }
+.linked-bar div { height: 100%; background: var(--red); transition: width var(--t-med) var(--ease); }
+.linked-row.pass .linked-bar div { background: var(--green-text); }
+.linked-row.fail .linked-bar div { background: var(--red-text); }
+
+/* Laptop app: link to the hub */
+.link-badge-wrap { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
+.link-badge { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 32px; padding: 0 12px; font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 1px; border: 1px solid var(--line-strong); color: var(--muted); }
+.link-badge.linked { color: var(--green-text); border-color: #1d5a35; background: rgba(34, 197, 94, 0.08); }
+.link-badge.not-found { color: #f59e0b; border-color: #6b5410; background: rgba(245, 158, 11, 0.08); }
+.link-badge.searching svg { animation: pulse 1.2s ease-in-out infinite; }
+.link-sub { font-size: 12px; line-height: 16px; color: var(--muted); }
+.link-sub.bad { color: var(--red-text); }
+.link-code { display: flex; flex-wrap: wrap; gap: 4px; }
+.link-code input { width: 96px; min-height: var(--h-sm); padding: 0 12px; font-size: 14px; line-height: 20px; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); }
+.link-code .btn { min-height: var(--h-sm); padding: 0 12px; font-size: 12px; }
+.sent-panel { display: flex; align-items: center; gap: 16px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line-strong); }
+.sent-panel.ok { background: #0b1f12; border-color: #1d5a35; border-left-color: var(--green-text); }
+.sent-panel.wait { background: #221c08; border-color: #6b5410; border-left-color: #f59e0b; }
+.sent-text { display: flex; flex-direction: column; gap: 4px; }
+.sent-text b { font-family: var(--display); font-weight: 800; font-size: 32px; line-height: 32px; }
+.sent-panel.ok .sent-text b { color: var(--green-text); }
+.sent-panel.wait .sent-text b { color: #f59e0b; }
+.sent-text span { font-size: 14px; line-height: 20px; color: var(--text-2); }
+
+/* Hub: results */
+.results-page { flex: 1 1 auto; min-width: 0; padding: 40px 48px; display: flex; flex-direction: column; gap: 24px; }
+.results-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.results-search { width: 360px; min-height: var(--h-sm); padding: 0 16px; font-size: 14px; line-height: 20px; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); }
+.results-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.results-filters .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.results-table { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); }
+.results-row { width: 100%; display: grid; grid-template-columns: 88px 32px minmax(0, 1fr) 112px 120px 120px 152px; align-items: center; gap: 16px; min-height: 56px; padding: 0 16px; background: transparent; border: 0; border-bottom: 1px solid #26262b; color: var(--text); font-size: 14px; line-height: 20px; text-align: left; transition: background var(--t-fast); }
+.results-row:hover:not(.head), .results-row.open { background: var(--panel-2); }
+.results-row.head { min-height: 40px; font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 2px; color: var(--muted); border-bottom-color: var(--line-strong); cursor: default; }
+.results-row b { font-size: 16px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results-row .small { font-size: 12px; }
+.results-verdict { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
+.results-verdict.pass { color: var(--green-text); }
+.results-verdict.fail { color: var(--red-text); }
+.results-detail { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 20px 152px; background: var(--panel-2); border-bottom: 1px solid #26262b; }
+.results-empty { padding: 24px 16px; font-size: 14px; color: var(--muted); }

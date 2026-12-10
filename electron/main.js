@@ -35,6 +35,10 @@ const isDev = !!process.env.PTS_DEV;
 // Laptops with two graphics chips: run 3D on the powerful one (graphics card test, stress test)
 app.commandLine.appendSwitch('force_high_performance_gpu');
 const SHELL_VERSION = pkg.version;
+// Which app this is, baked in when it's built: 'hub' (the main PC: tests everything plugged into it)
+// or 'machine' (runs on a laptop / desktop / Mac and only tests that machine). Copies built before
+// the split don't say, so they keep the old all-in-one start screen ('both').
+const APP_KIND = ['hub', 'machine'].includes(pkg.ptsKind) ? pkg.ptsKind : (process.env.PTS_KIND || 'both');
 
 // Folder the app was started from (e.g. the USB stick), so updates are saved next to it.
 function appFolder() {
@@ -88,7 +92,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 680,
     backgroundColor: '#0a0a0b', // same as the splash screen, so there's no flash on start
-    title: 'Pass the Specs',
+    title: APP_KIND === 'hub' ? 'Pass the Specs Hub' : 'Pass the Specs',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -137,7 +141,8 @@ ipcMain.handle('pts:system-info', async () => getSystemInfo(checksFolder()));
 ipcMain.handle('pts:app-info', async () => ({
   uiVersion: currentUi().version,
   shellVersion: SHELL_VERSION,
-  platform: process.platform
+  platform: process.platform,
+  kind: APP_KIND
 }));
 // Typing safety net: hands the keyboard back to the page (Windows sometimes keeps it after a pop-up)
 ipcMain.handle('pts:refocus', async () => { if (win && !win.isDestroyed()) { if (!win.isFocused()) win.focus(); win.webContents.focus(); } return true; });
@@ -291,9 +296,47 @@ ipcMain.handle('pts:factory-reset', async () => {
   }
 });
 
+// ---- The link between the two apps (see link.js) -------------------------------
+const link = require('./link');
+const send = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send(channel, data); };
+function resultsFolder() { return path.join(dataFolder(), 'results'); }
+let hubLink = null;
+let machineLink = null;
+let linkedNow = [];
+let linkNow = { status: 'off', hub: null };
+function startLink() {
+  if (APP_KIND === 'hub') {
+    hubLink = link.startHub({
+      resultsDir: resultsFolder(), name: os.hostname(), version: SHELL_VERSION, log,
+      onLinked: (list) => { linkedNow = list; send('pts:linked', list); },
+      onResult: (rec) => send('pts:result-added', { id: rec.id })
+    });
+    // Reports that waited on a USB stick: picked up whenever a stick is plugged in
+    setInterval(() => {
+      const n = link.importFromSticks(resultsFolder(), (rec) => send('pts:result-added', { id: rec.id, from: 'usb' }));
+      if (n) log('Imported', n, 'report(s) from a USB stick');
+    }, 15000);
+  } else if (APP_KIND === 'machine') {
+    machineLink = link.startMachine({ stickDir: dataFolder(), log, onStatus: (st) => { linkNow = st; send('pts:link', st); } });
+  }
+}
+ipcMain.handle('pts:link-status', async () => (machineLink ? machineLink.status() : linkNow));
+ipcMain.handle('pts:link-code', async (_e, code) => (machineLink ? machineLink.useCode(code) : { ok: false }));
+ipcMain.handle('pts:link-send', async (_e, { kind, payload }) => {
+  // Laptop: to the hub (the report also waits on the stick if the hub can't be reached).
+  // Hub / older all-in-one copies: their own tests go straight into their own results.
+  if (machineLink) return machineLink.send(kind, payload);
+  if (kind === 'report') { try { link.saveResult(resultsFolder(), { ...payload, source: 'hub' }); return { ok: true, saved: true }; } catch (err) { return { ok: false, error: err.message }; } }
+  return { ok: true };
+});
+ipcMain.handle('pts:linked', async () => linkedNow);
+ipcMain.handle('pts:hub-info', async () => ({ ...link.hubCode(), name: os.hostname() }));
+ipcMain.handle('pts:results', async () => link.listResults(resultsFolder()));
+
 app.whenReady().then(() => {
-  log('Ready, opening window');
+  log('Ready, opening window', 'as', APP_KIND);
   try { createWindow(); } catch (err) { fatal(err); }
+  try { startLink(); } catch (err) { log('link', err.message); }
 }).catch(fatal);
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', () => { quitting = true; app.quit(); });

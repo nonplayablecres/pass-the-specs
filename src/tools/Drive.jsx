@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { bridge } from '../lib/bridge.js';
 import { KIND_NAME, driveKind, driveModel, expectedSpeed, isFlash, judgeHealth, judgeSpeed, sizeLabel } from '../lib/driveRules.js';
 
@@ -24,13 +24,15 @@ async function loadDrives() {
 const mbs = (v) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(2)} GB/s` : `${Math.round(v)} MB/s`);
 const dur = (s) => (s == null ? '' : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : s > 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} sec`);
 
-function Picker({ drives, picked, onPick }) {
-  const others = drives.filter((d) => !d.boot);
+function Picker({ drives, picked, onPick, own }) {
+  // own: the laptop app testing its own drive, so show this machine's drive(s) only
+  const others = drives.filter((d) => (own ? d.boot : !d.boot));
   const hidden = drives.length - others.length;
   return (
     <div className="picker">
-      <span className="eyebrow">Drive to test</span>
-      {others.length === 0 && <div className="hint">No other drive found. Connect it (SATA cable, M.2 slot or a USB adapter), then press Refresh.</div>}
+      <span className="eyebrow">{own ? 'This machine’s drive' : 'Drive to test'}</span>
+      {others.length === 0 && own && <div className="hint">Couldn’t find this machine’s drive. Press Refresh.</div>}
+      {others.length === 0 && !own && <div className="hint">No other drive found. Connect it (SATA cable, M.2 slot or a USB adapter), then press Refresh.</div>}
       <div className="drive-list">
         {others.map((d) => (
           <button key={d.number} type="button" className={'drive-row' + (picked === d.number ? ' on' : '')} onClick={() => onPick(d)}>
@@ -41,7 +43,7 @@ function Picker({ drives, picked, onPick }) {
       </div>
       <span className="muted" style={{ fontSize: 12 }}>
         <button type="button" className="link-btn" onClick={loadDrives}>↻ Refresh</button>
-        {hidden ? ' · This computer’s own drive is hidden.' : ''}
+        {hidden && !own ? ' · This computer’s own drive is hidden.' : ''}
       </span>
     </div>
   );
@@ -242,8 +244,17 @@ const older = (v, than) => {
 };
 let shellVersion = null;
 
-export default function Drive({ step, report, model, setModel }) {
+export default function Drive({ step, report: reportStep, model, setModel }) {
   const s = useDriveState();
+  // On the laptop's own drive, health and speed share one step: keep the worse of the two
+  const parts = useRef({});
+  const report = useCallback((status, detail) => {
+    if (step !== 'own') { reportStep(status, detail); return; }
+    parts.current = { ...parts.current, [/^Read |^Write /.test(detail || '') ? 'speed' : 'health']: { status, detail } };
+    const all = Object.values(parts.current);
+    const worst = all.some((p) => p.status === 'fail') ? 'fail' : all.some((p) => p.status === 'pass') ? 'pass' : status;
+    reportStep(worst, all.map((p) => p.detail).filter(Boolean).join(' · '));
+  }, [step, reportStep]);
   const [shell, setShell] = useState(shellVersion);
   useEffect(() => { if (!shellVersion && bridge.inShell) bridge.appInfo().then((i) => { shellVersion = i.shellVersion || '0'; setShell(shellVersion); }).catch(() => {}); }, []);
   useEffect(() => {
@@ -258,7 +269,8 @@ export default function Drive({ step, report, model, setModel }) {
   if (!s.drives) return <div className="hint"><span className="dot wait" style={{ display: 'inline-block' }} /> Looking for drives…</div>;
 
   const d = s.drives.find((x) => x.number === s.picked);
-  const candidates = s.drives.filter((x) => !x.boot);
+  const own = step === 'own';
+  const candidates = s.drives.filter((x) => (own ? x.boot : !x.boot));
   const pick = (drive) => {
     setState({ picked: drive.number });
     // Fill in the model for the CeX listing, unless the tester typed their own
@@ -268,15 +280,16 @@ export default function Drive({ step, report, model, setModel }) {
   if (!d && candidates.length === 1) setTimeout(() => { if (state.picked == null) pick(candidates[0]); }, 0);
   return (
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Picker drives={s.drives} picked={s.picked} onPick={pick} />
-      {d && step === 'health' && <Health d={d} report={report} />}
+      <Picker drives={s.drives} picked={s.picked} onPick={pick} own={own} />
+      {d && (step === 'health' || own) && <Health d={d} report={report} />}
+      {d && own && <Speed d={d} report={report} />}
       {d && step !== 'health' && shell && older(shell, '0.1.18') && <div className="warn">This test needs the newest app (v0.1.18 or later). Download it once from the latest release, then it keeps itself up to date.</div>}
       {d && step === 'scan' && !(shell && older(shell, '0.1.18')) && (typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
         ? <div className="hint">macOS doesn’t let apps read every sector, so the bad sector scan needs a Windows PC. On a Mac, rely on the health check and speed test.</div>
         : <Scan d={d} report={report} />)}
       {d && step === 'speed' && !(shell && older(shell, '0.1.18')) && <Speed d={d} report={report} />}
       {d && step === 'format' && !(shell && older(shell, '0.1.18')) && <Format d={d} report={report} />}
-      {!d && s.drives.some((x) => !x.boot) && <span className="muted">Pick the drive above.</span>}
+      {!d && candidates.length > 0 && <span className="muted">Pick the drive above.</span>}
     </div>
   );
 }

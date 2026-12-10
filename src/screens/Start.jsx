@@ -3,6 +3,9 @@ import { SETTINGS, isIMac, macColoursFor, parseListing } from '../lib/autoChecks
 import Battery from '../components/Battery.jsx';
 import CheckIcon from '../components/CheckIcon.jsx';
 import { Lockup } from '../components/Logo.jsx';
+import HubPanel from '../components/HubPanel.jsx';
+import LinkBadge from '../components/LinkBadge.jsx';
+import Results from './Results.jsx';
 
 const MODEL_HINT = {
   monitor: 'Found automatically when you run the screen tests, or type it',
@@ -16,7 +19,7 @@ const MODEL_HINT = {
   controller: 'e.g. DualSense'
 };
 
-export default function Start({ colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
+export default function Start({ kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
   const parsed = parseListing(listing);
   const info = scan.info;
   const current = DEVICE_TYPES.find((d) => d.id === device);
@@ -33,12 +36,18 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
   return (
     <div className="home">
       <nav className="home-nav" aria-label="Main">
-        <span className="home-logo"><Lockup /></span>
+        <span className="home-logo"><Lockup />{kind !== 'both' && <span className="app-kind">{kind === 'hub' ? 'HUB' : 'THIS MACHINE ONLY'}</span>}</span>
         <div className="home-links">
-          <button type="button" className="home-link on" aria-current="page">
+          <button type="button" className={'home-link' + (page === 'start' ? ' on' : '')} aria-current={page === 'start' ? 'page' : undefined} onClick={() => onPage('start')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
             New test
           </button>
+          {kind === 'hub' && (
+            <button type="button" className={'home-link' + (page === 'results' ? ' on' : '')} aria-current={page === 'results' ? 'page' : undefined} onClick={() => onPage('results')}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 12l2 2 4-4" /></svg>
+              Results
+            </button>
+          )}
           {isComputer && (
             <button type="button" className="home-link" onClick={onRescan} disabled={scan.loading}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5" /></svg>
@@ -46,6 +55,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
             </button>
           )}
         </div>
+        {kind === 'machine' && <LinkBadge link={link} />}
         <div className="home-status">
           {update && update.status === 'ready'
             ? <button type="button" className="link-btn" onClick={onReload}>● UPDATE V{update.version} READY · LOAD</button>
@@ -54,12 +64,14 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
         </div>
       </nav>
 
+    {page === 'results' ? <Results copy={copy} /> : (
     <main className="home-main">
       <div className="home-content">
       <div className="start-inner">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="eyebrow">Ready</span>
-          <h1 className="title-xl">New test</h1>
+          <span className="eyebrow">{kind === 'hub' ? 'Hub · main PC' : kind === 'machine' ? 'This machine · detected automatically' : 'Ready'}</span>
+          <h1 className="title-xl">{kind === 'hub' ? 'Plug it in' : kind === 'machine' ? (machineLabel || (scan.loading ? 'Scanning…' : 'This machine')) : 'New test'}</h1>
+          {kind === 'hub' && <p className="start-sub">Controllers and MIDI open their test by themselves. Anything else: pick it.</p>}
         </div>
 
         {isComputer && (
@@ -80,8 +92,9 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
           </div>
         )}
 
-        <div className="types" role="group" aria-label="Device type">
-          {DEVICE_TYPES.filter((t) => t.ready).map((t) => (
+        {kind !== 'machine' && (
+        <div className={'types' + (kind === 'hub' ? ' hub' : '')} role="group" aria-label="Device type">
+          {DEVICE_TYPES.filter((t) => t.ready && (kind !== 'hub' || t.list !== 'computer')).map((t) => (
             <button key={t.id} type="button" className="type" aria-pressed={device === t.id}
               disabled={!t.ready || (t.list === 'computer' && detectedType && t.id !== detectedType)}
               title={t.list === 'computer' && detectedType && t.id !== detectedType ? `This machine is a ${detectedType}` : undefined}
@@ -93,6 +106,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
             </button>
           ))}
         </div>
+        )}
 
         {isComputer && (
           <div>
@@ -145,7 +159,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
         )}
 
         <button type="button" className="btn primary big" onClick={onStart} disabled={!current || !current.ready || (isComputer && scan.loading)}>
-          <span>START {current ? current.name.toUpperCase() : ''} TEST</span>
+          <span>{current ? `START ${current.name.toUpperCase()} TEST` : 'PICK WHAT YOU’RE TESTING'}</span>
           <span className="pixel">▶</span>
         </button>
 
@@ -156,6 +170,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
         </span>
       </div>
 
+      {kind === 'hub' && <HubPanel />}
       {showAside && (
         <aside className="home-aside" aria-label="Scan summary">
           <div className="side-card">
@@ -175,6 +190,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
       )}
       </div>
     </main>
+    )}
     </div>
   );
 }

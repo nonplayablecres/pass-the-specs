@@ -46,7 +46,13 @@ export default function App() {
   const [startedAt, setStartedAt] = useState(null);
   const [finishedAt, setFinishedAt] = useState(null);
 
+  // Which app this is: 'hub' (main PC, tests what's plugged in), 'machine' (tests only this
+  // laptop / desktop / Mac) or 'both' (copies built before the split)
+  const kind = appInfo.kind || 'both';
+  const kindRef = useRef(null);
   const runScan = useCallback(async (pickDevice) => {
+    // The hub never tests itself, so it doesn't scan itself
+    if (kindRef.current === 'hub') { setScan({ loading: false, info: null, error: '', mock: false }); return; }
     setScan((s) => ({ ...s, loading: true, error: '' }));
     const res = await bridge.systemInfo();
     if (res && res.ok) {
@@ -62,10 +68,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    runScan(true);
-    bridge.appInfo().then(setAppInfo).catch(() => {});
+    bridge.appInfo().then((i) => {
+      setAppInfo(i);
+      kindRef.current = i.kind || 'both';
+      if (kindRef.current === 'hub') setDeviceState(null); // nothing picked until something's plugged in
+      runScan(true);
+    }).catch(() => { kindRef.current = 'both'; runScan(true); });
     return bridge.onUpdate(setUpdate);
   }, [runScan]);
+  useEffect(() => { document.title = kind === 'hub' ? 'Pass the Specs Hub' : 'Pass the Specs'; }, [kind]);
 
   screenRef.current = screen;
   const dev = DEVICE_TYPES.find((d) => d.id === device);
@@ -135,7 +146,7 @@ export default function App() {
 
   // Plug something in on the start screen and its tester opens by itself
   usePlugDetect({
-    active: screen === 'start' && !splash,
+    active: screen === 'start' && !splash && kind !== 'machine', // the laptop app only tests itself
     onController: (gp) => { setDevice('controller'); setNotice(`${padName(gp.id)} detected: controller test started`); start(); },
     onMidi: (name) => { setDevice('midi'); setNotice(`${name || 'MIDI device'} detected: MIDI / DJ test started`); start(); },
     onHeadphones: (name) => { setDevice('headphones'); setNotice(`${name} detected: Headphones picked`); }
@@ -163,6 +174,42 @@ export default function App() {
     newTest();
   };
 
+  // ---- Link to the hub (laptop app) / saving results (hub) ----
+  const [link, setLink] = useState(null);
+  const [sent, setSent] = useState(null); // where this test's report went: { sent, hub } or { waiting }
+  useEffect(() => {
+    if (kind !== 'machine') return undefined;
+    bridge.linkStatus().then(setLink);
+    return bridge.onLink(setLink);
+  }, [kind]);
+  const testId = startedAt ? `${(isComputer && scan.info && scan.info.serial) || device}-${startedAt}` : null;
+  const machineTitle = isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : (model.trim() || (dev ? dev.name : ''));
+  const tester = (() => { try { return localStorage.getItem('pts-tester') || ''; } catch { return ''; } })();
+  const answered = manualItems.filter((c) => manual[c.id] && manual[c.id].status).length;
+  // Laptop app: the hub sees how far along this machine is
+  useEffect(() => {
+    if (kind !== 'machine' || !testId || screen === 'start') return;
+    const next = manualItems.find((c) => !(manual[c.id] && manual[c.id].status));
+    bridge.linkSend('progress', { id: testId, machine: machineTitle, device, tester, step: answered, total: manualItems.length, current: next ? next.title : '', done: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, testId, screen, answered]);
+  // The finished report: to the hub (laptop app), or into this hub's own results.
+  // Sent again if anything changes on the result page (grade, test order), so the hub always has the latest.
+  const verdict = rows.some((r) => r.status === 'fail') ? 'FAIL' : rows.some((r) => !r.status) ? 'NOT DONE' : 'PASS';
+  useEffect(() => {
+    if (screen !== 'result' || !testId || !reportText) return undefined;
+    const t = setTimeout(() => {
+      bridge.linkSend('report', {
+        id: testId, device, title: title || machineTitle, verdict, tester, testOrder, boxId,
+        serial: isComputer && scan.info ? scan.info.serial || '' : '', startedAt, finishedAt, text: reportText,
+        counts: { pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length, na: rows.filter((r) => r.status === 'na').length }
+      }).then(setSent);
+    }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, testId, reportText, boxId, testOrder, verdict]);
+  useEffect(() => { setSent(null); }, [testId]);
+
   const deviceLabel = screen === 'start' ? null
     : isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device))
     : model.trim() ? model.trim() : dev ? dev.name : null;
@@ -188,7 +235,7 @@ export default function App() {
       <InkFilter />
       <ConfirmHost />
       {notice && <div className="notice-bar" role="status">{notice}</div>}
-      {splash && <Splash done={!scan.loading} version={appInfo.uiVersion} update={update} onFinished={hideSplash} />}
+      {splash && <Splash kind={kind} done={!scan.loading} version={appInfo.uiVersion} update={update} onFinished={hideSplash} />}
       {update && update.status === 'ready' && screen !== 'start' && (
         <div className="update-bar">
           <span>Update <b>v{update.version}</b> downloaded.{screen !== 'start' ? ' It will load after this test.' : ''}</span>
@@ -202,10 +249,10 @@ export default function App() {
         </div>
       )}
 
-      {screen !== 'start' && <Header deviceLabel={deviceLabel} startedAt={startedAt} finishedAt={finishedAt} right={headerRight} version={appInfo.uiVersion} onHome={goHome} />}
+      {screen !== 'start' && screen !== 'results' && <Header deviceLabel={deviceLabel} startedAt={startedAt} finishedAt={finishedAt} right={headerRight} version={appInfo.uiVersion} onHome={goHome} />}
 
-      {screen === 'start' && (
-        <Start colour={colour} setColour={setColour} scan={scan} detectedType={detectedType} title={title} specDiff={specDiff} device={device} setDevice={setDevice} model={model} setModel={setModel} listing={listing} setListing={setListing} boxId={boxId} setBoxId={setBoxId} counts={counts} onStart={start}
+      {(screen === 'start' || screen === 'results') && (
+        <Start kind={kind} page={screen === 'results' ? 'results' : 'start'} onPage={(p) => setScreen(p === 'results' ? 'results' : 'start')} link={link} copy={bridge.copy} machineLabel={isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : ''} colour={colour} setColour={setColour} scan={scan} detectedType={detectedType} title={title} specDiff={specDiff} device={device} setDevice={setDevice} model={model} setModel={setModel} listing={listing} setListing={setListing} boxId={boxId} setBoxId={setBoxId} counts={counts} onStart={start}
           autoRows={rows.filter((r) => r.auto && r.status !== 'na')} version={appInfo.uiVersion} update={update}
           onRescan={() => runScan(false)} onReload={() => bridge.reload()} />
       )}
@@ -242,6 +289,9 @@ export default function App() {
           resetAt={resetAt}
           reportName={`${testOrder ? testOrder + '_' : ''}${(scan.info && isComputer && scan.info.serial) || (dev ? dev.name : 'device')}_${new Date(startedAt || Date.now()).toISOString().slice(0, 16).replace(/[T:]/g, '-')}`}
           onReportText={setReportText}
+          kind={kind}
+          sent={sent}
+          link={link}
           copy={bridge.copy}
         />
       )}

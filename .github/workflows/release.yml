@@ -59,16 +59,34 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npm run dist
-      # Also ship the unpacked folder: starts instantly (the single exe unpacks itself every launch)
-      - run: Compress-Archive -Path "release/win-unpacked/*" -DestinationPath "release/PassTheSpecs-win-folder.zip"
+      - run: npm run build:ui
+      # The hub carries Android's platform-tools (adb) for the phone tester
+      - name: Fetch phone tools for the hub
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile pt.zip
+          Expand-Archive pt.zip -DestinationPath vendor/phone -Force
+      # Two apps from the same code: the Hub (main PC) and Pass the Specs (laptops / desktops)
+      - run: node scripts/dist.js hub win
+      - run: node scripts/dist.js machine win
+      # Also ship the unpacked folders: they start instantly (the single exe unpacks itself every launch)
+      - run: |
+          Compress-Archive -Path "release/hub/win-unpacked/*" -DestinationPath "release/PassTheSpecsHub-win-folder.zip"
+          Compress-Archive -Path "release/machine/win-unpacked/*" -DestinationPath "release/PassTheSpecs-win-folder.zip"
         shell: pwsh
       - name: Add to the release
         if: needs.version.outputs.release == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.version.outputs.tag }}" release/PassTheSpecs.exe release/PassTheSpecs-win-folder.zip release/pts-ui.zip --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ needs.version.outputs.tag }}" release/hub/PassTheSpecsHub.exe release/machine/PassTheSpecs.exe release/PassTheSpecsHub-win-folder.zip release/PassTheSpecs-win-folder.zip release/pts-ui.zip --clobber --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        if: needs.version.outputs.release != 'true'
+        with:
+          name: windows-test
+          path: |
+            release/hub/PassTheSpecsHub.exe
+            release/machine/PassTheSpecs.exe
 
   build-mac:
     needs: version
@@ -92,12 +110,12 @@ jobs:
           npm run build:ui
           if [ -n "$MAC_CERT" ]; then
             echo "Signing and notarising with Apple"
-            CSC_LINK="$MAC_CERT" CSC_KEY_PASSWORD="$MAC_CERT_PASSWORD" npx electron-builder --mac zip --universal --publish never \
+            CSC_LINK="$MAC_CERT" CSC_KEY_PASSWORD="$MAC_CERT_PASSWORD" npx electron-builder --mac zip --universal --publish never -c.extraMetadata.ptsKind=machine \
               -c.mac.hardenedRuntime=true -c.mac.notarize=true \
               -c.mac.entitlements=build/entitlements.mac.plist -c.mac.entitlementsInherit=build/entitlements.mac.plist
           else
             echo "No Apple certificate set up: self-signed build"
-            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --universal --publish never \
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --universal --publish never -c.extraMetadata.ptsKind=machine \
               -c.mac.identity=null -c.mac.hardenedRuntime=false
             APP="$(find release -maxdepth 2 -name '*.app' -type d | head -1)"
             echo "Signing $APP"

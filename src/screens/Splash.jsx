@@ -3,15 +3,22 @@ import { StampLogo } from '../components/Logo.jsx';
 
 // Shown while the app scans the machine at launch, then fades into the start screen.
 // The scan is one job, so the steps tick along with time and all finish when it's done.
-const STEPS = [
+const MACHINE_STEPS = [
   ['Hardware', 'READING HARDWARE…'],
   ['Battery', 'CHECKING BATTERY…'],
   ['Security', 'CHECKING SECURITY…'],
   ['Drives', 'CHECKING DRIVES…']
 ];
+// The hub doesn't scan itself, it just gets its testers ready
+const HUB_STEPS = [
+  ['Testers', 'LOADING TESTERS…'],
+  ['Results', 'LOADING RESULTS…'],
+  ['Network', 'LISTENING FOR LAPTOPS…']
+];
 const MIN_MS = 1400; // long enough to read, never longer than the scan itself needs
 
-export default function Splash({ done, version, update, onFinished }) {
+export default function Splash({ kind, done, version, update, onFinished }) {
+  const STEPS = kind === 'hub' ? HUB_STEPS : MACHINE_STEPS;
   const [elapsed, setElapsed] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const started = useRef(performance.now());

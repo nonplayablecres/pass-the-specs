@@ -44,6 +44,8 @@ export const COMPUTER_CHECKS = [
   { id: 'v6', section: M, title: '‘Find My’ removed', how: 'Mac only: Find My / Activation Lock must be off.' },
   { id: 'm10', section: M, title: 'Remote management', how: 'Not enrolled in any company management (Intune, Azure AD, domain, MDM). On a Mac, run the full profile check: it asks for the Mac’s password once.', tool: 'profiles' },
   { id: 'm11', section: M, title: 'Functionality (stress test)', how: 'Pushes the processor, graphics and memory hard for a minute. Watches for freezes, crashes and overheating slow-downs.', tool: 'stress' },
+  { id: 'm32', section: M, title: 'Graphics (3D test)', how: 'Runs a heavy 3D scene full screen for two minutes on this machine’s graphics. Watches frame rate, freezes, driver crashes and slow-downs from heat.', tool: 'gpu', step: 'stress' },
+  { id: 'm33', section: M, title: 'Drive health', how: 'This machine’s own drive: its health report (bad sectors, wear, hours, temperature), then a quick read / write speed check. Nothing on the drive is changed.', tool: 'drive', step: 'own' },
   { id: 'm12', section: M, title: 'Trackpad + input', how: 'Move, tap, click both buttons and two-finger scroll in the box.', tool: 'trackpad' },
   { id: 'm13', section: M, title: 'Fingerprint scanner', how: 'Check the fingerprint reader recognises a finger.', tool: 'fingerprint' },
   { id: 'm14', section: M, title: 'Keyboard', how: 'Press every key. Each one lights red when it registers. Click a key to mark it by hand.', tool: 'keys' },

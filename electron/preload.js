@@ -31,6 +31,15 @@ contextBridge.exposeInMainWorld('pts', {
     ipcRenderer.on('pts:drive-progress', handler);
     return () => ipcRenderer.removeListener('pts:drive-progress', handler);
   },
+  linkStatus: () => ipcRenderer.invoke('pts:link-status'),
+  linkCode: (code) => ipcRenderer.invoke('pts:link-code', code),
+  linkSend: (kind, payload) => ipcRenderer.invoke('pts:link-send', { kind, payload }),
+  linked: () => ipcRenderer.invoke('pts:linked'),
+  hubInfo: () => ipcRenderer.invoke('pts:hub-info'),
+  results: () => ipcRenderer.invoke('pts:results'),
+  onLink: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:link', h); return () => ipcRenderer.removeListener('pts:link', h); },
+  onLinked: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:linked', h); return () => ipcRenderer.removeListener('pts:linked', h); },
+  onResultAdded: (fn) => { const h = (_e, d) => fn(d); ipcRenderer.on('pts:result-added', h); return () => ipcRenderer.removeListener('pts:result-added', h); },
   onUpdate: (fn) => {
     const handler = (_e, info) => fn(info);
     ipcRenderer.on('pts:update', handler);
