@@ -21,6 +21,7 @@ import Drive from '../tools/Drive.jsx';
 import Profiles from '../tools/Profiles.jsx';
 import Gpu from '../tools/Gpu.jsx';
 import Midi from '../tools/Midi.jsx';
+import Drain from '../tools/Drain.jsx';
 
 function Tool({ check, isMac, info, report, model, setModel }) {
   switch (check.tool) {
@@ -34,7 +35,7 @@ function Tool({ check, isMac, info, report, model, setModel }) {
     case 'speaker': return <Speakers />;
     case 'mic': return <Mic />;
     case 'camera': return <Camera />;
-    case 'touch': return <Touch />;
+    case 'touch': return <Touch report={report} />;
     case 'trackpad': return <Trackpad />;
     case 'pad': return <Controller />;
     case 'photo': return <Photo id={check.id} />;
@@ -43,6 +44,7 @@ function Tool({ check, isMac, info, report, model, setModel }) {
     case 'card': return <Card report={report} />;
     case 'gpu': return <Gpu step={check.step} report={report} info={info} model={model} setModel={setModel} />;
     case 'midi': return <Midi step={check.step} report={report} model={model} setModel={setModel} />;
+    case 'drain': return <Drain report={report} />;
     case 'profiles': return isMac ? <Profiles report={report} /> : null;
     case 'mobicode': return <Mobicode info={info} />;
     case 'fingerprint': return <Fingerprint report={report} isMac={isMac} />;

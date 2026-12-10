@@ -232,6 +232,32 @@ async function macProfiles() {
   return { ok: true, ...parseProfiles(status, list, show) };
 }
 
+// Battery charge right now, as precise as the battery reports it (for the drain test).
+// Windows: mWh from the battery itself (finer than the 1% steps Windows shows).
+// Mac: mAh from the battery controller.
+async function batteryNow(checksDir) {
+  if (process.platform === 'win32') return { ok: true, ...(await runScript(checksDir, 'battery-now.ps1', 15000)) };
+  if (process.platform === 'darwin') {
+    const out = await run('ioreg', ['-rn', 'AppleSmartBattery'], 10000);
+    const num = (k) => { const m = out.match(new RegExp('"' + k + '"\\s*=\\s*(-?\\d+)')); return m ? Number(m[1]) : null; };
+    const yes = (k) => new RegExp('"' + k + '"\\s*=\\s*Yes').test(out);
+    if (!out.trim()) return { ok: true, present: false };
+    // Current draw is stored as an unsigned 64-bit number, so negatives come out huge
+    const rawAmps = (out.match(/"(?:InstantAmperage|Amperage)"\s*=\s*(\d+)/) || [])[1];
+    let amps = null;
+    if (rawAmps) { let b = BigInt(rawAmps); if (b > 0x7fffffffn) b -= 1n << 64n; amps = Number(b); }
+    return {
+      ok: true, present: true, unit: 'mAh',
+      plugged: yes('ExternalConnected'),
+      remaining: num('AppleRawCurrentCapacity') ?? num('CurrentCapacity'),
+      full: num('AppleRawMaxCapacity') ?? num('MaxCapacity'),
+      rate: amps != null ? Math.abs(amps) : null,
+      percent: null
+    };
+  }
+  return { ok: false, error: 'Not supported here' };
+}
+
 async function getSystemInfo(checksDir) {
   try {
     if (process.platform === 'win32') return { ok: true, info: await windowsInfo(checksDir) };
@@ -242,4 +268,4 @@ async function getSystemInfo(checksDir) {
   }
 }
 
-module.exports = { getSystemInfo, getPorts, run, runScript, macProfiles, parseProfiles };
+module.exports = { getSystemInfo, getPorts, run, runScript, macProfiles, parseProfiles, batteryNow };

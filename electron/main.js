@@ -27,7 +27,7 @@ log('Starting', process.platform, process.arch, 'exe:', process.execPath);
 const path = require('path');
 const fs = require('fs');
 const pkg = require('../package.json');
-const { getSystemInfo, getPorts, run, macProfiles } = require('./systemInfo');
+const { getSystemInfo, getPorts, run, macProfiles, batteryNow } = require('./systemInfo');
 const { checkForUpdate, readVersion, isNewer } = require('./updater');
 const { searchCex } = require('./cex');
 
@@ -100,7 +100,7 @@ function createWindow() {
 
   // Allow camera, microphone and full screen (needed for the hardware tests).
   // window-management: lets the monitor test go full screen on a chosen screen
-  const allowed = ['media', 'fullscreen', 'clipboard-sanitized-write', 'window-management', 'window-placement', 'midi'];
+  const allowed = ['media', 'fullscreen', 'clipboard-sanitized-write', 'window-management', 'window-placement', 'midi', 'midiSysex'];
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(allowed.includes(permission)));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.includes(permission));
 
@@ -131,6 +131,7 @@ async function runUpdateCheck() {
   }
 }
 
+ipcMain.handle('pts:battery-now', async () => { try { return await batteryNow(checksFolder()); } catch (err) { return { ok: false, error: err.message }; } });
 ipcMain.handle('pts:mac-profiles', async () => { try { return await macProfiles(); } catch (err) { return { ok: false, error: err.message }; } });
 ipcMain.handle('pts:system-info', async () => getSystemInfo(checksFolder()));
 ipcMain.handle('pts:app-info', async () => ({
@@ -138,6 +139,8 @@ ipcMain.handle('pts:app-info', async () => ({
   shellVersion: SHELL_VERSION,
   platform: process.platform
 }));
+// Typing safety net: hands the keyboard back to the page (Windows sometimes keeps it after a pop-up)
+ipcMain.handle('pts:refocus', async () => { if (win && !win.isDestroyed()) { if (!win.isFocused()) win.focus(); win.webContents.focus(); } return true; });
 ipcMain.handle('pts:copy', async (_e, text) => { clipboard.writeText(String(text)); return true; });
 ipcMain.handle('pts:reload', async () => { loadUi(); return true; });
 ipcMain.handle('pts:open', async (_e, url) => {

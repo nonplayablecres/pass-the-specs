@@ -240,7 +240,8 @@ export default function Gpu({ step, report, info, model, setModel }) {
         <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(live.s).padStart(3, '0')}/${secs}`}</span>
       </div>
       <div ref={wrapRef} className={'gpu-stage' + (phase === 'running' ? ' running' : '')}>
-        <canvas key={runId} ref={canvasRef} aria-label="3D graphics load" />
+        <canvas key={runId} ref={canvasRef} aria-label="3D graphics load" style={{ visibility: phase === 'running' ? 'visible' : 'hidden' }} />
+        {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--muted)' }}>{phase === 'done' ? '3D TEST DONE' : 'PRESS START · RUNS FULL SCREEN'}</span>}
         {phase === 'running' && (
           <div className="gpu-hud">
             <span className="pixel">{live.fps} FPS</span>

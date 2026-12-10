@@ -57,6 +57,7 @@ export const COMPUTER_CHECKS = [
   { id: 'm22', section: M, title: 'Memory card slot', how: 'Insert a memory card. It passes by itself as soon as the card is read.', tool: 'card' },
   { id: 'm23', section: M, title: 'Eject mechanism', how: 'Eject the disc tray three times. Clean every time.' },
   { id: 'm24', section: M, title: 'Battery', how: 'Battery health and charging.' },
+  { id: 'm31', section: M, title: 'Battery drain test', how: 'Unplug the charger and leave it idle for a minute. Shows how much charge it used and roughly how long a full battery would last.', tool: 'drain' },
   { id: 'm25', section: M, title: 'Reads discs', how: 'Insert a DVD. It should load first time.' },
   { id: 'm26', section: M, title: 'Error check via software', how: 'Drive health check.' },
   { id: 'm28', section: M, title: 'Activate Windows', how: 'Windows is activated.' },

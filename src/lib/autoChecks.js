@@ -16,6 +16,8 @@ export const SETTINGS = {
   mobicodeUrl: '',
   stressSeconds: 60, // how long the stress test runs
   stressThrottleFail: 0.6, // fail if it drops below 60% of its starting speed (overheating)
+  drainSeconds: 60, // battery drain test length
+  drainMinHours: 1, // fail if a full battery would last under this long sitting idle
   gpuSeconds: 120, // graphics card 3D test length
   gpuThrottleFail: 0.7, // fail if the frame rate drops below 70% of where it started (overheating)
   // Battery health (% of the capacity it had when new)
@@ -318,6 +320,7 @@ export function evaluate(deviceType, info, expected) {
   if (isDesktop) {
     r.m12 = { status: 'na', detail: 'Desktop: no trackpad' };
     r.m24 = { status: 'na', detail: 'Desktop: no battery' };
+    r.m31 = { status: 'na', detail: 'Desktop: no battery' };
   }
   if (isMac) {
     r.m4 = { status: 'na', detail: 'Mac: no licence key' };
@@ -357,6 +360,9 @@ export function evaluate(deviceType, info, expected) {
     if (mg.mdm && mg.mdm.length) found.push('MDM: ' + mg.mdm.join(', '));
     if (mg.dep) found.push('Apple Business (DEP)');
     if (mg.mdm === true) found.push('MDM profile');
+    // Education / Enterprise editions of Windows are licensed to a school or company
+    const edition = (String((info.os && info.os.name) || '').match(/\b(Pro Education|Education|Enterprise(?: LTSC| LTSB| N)?|IoT Enterprise)\b/i) || [])[1];
+    if (!isMac && edition) found.push(`Windows ${edition} edition (licensed to a school or company: needs a clean Home / Pro install)`);
     if (found.length) r.m10 = { status: 'fail', detail: 'Managed: ' + found.join(' · ') };
     // Macs: the quick check is clear, but the full profile check (needs the password) still has to be done
     else r.m10 = isMac ? { status: null, hintOnly: true, detail: 'Quick check clear (not enrolled). Now run the full profile check.' } : { status: 'pass', detail: 'Not enrolled in any management' };

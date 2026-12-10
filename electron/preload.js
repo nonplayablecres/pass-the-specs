@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('pts', {
   macProfiles: () => ipcRenderer.invoke('pts:mac-profiles'),
   savePdf: (name, html) => ipcRenderer.invoke('pts:save-pdf', { name, html }),
   openReport: (file) => ipcRenderer.invoke('pts:open-report', file),
+  batteryNow: () => ipcRenderer.invoke('pts:battery-now'),
+  refocus: () => ipcRenderer.invoke('pts:refocus'),
   factoryReset: () => ipcRenderer.invoke('pts:factory-reset'),
   drives: () => ipcRenderer.invoke('pts:drives'),
   driveScan: (opts) => ipcRenderer.invoke('pts:drive-scan', opts),

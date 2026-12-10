@@ -1,3 +1,4 @@
+import { askConfirm } from '../components/Confirm.jsx';
 import { useState } from 'react';
 import { bridge } from '../lib/bridge.js';
 
@@ -7,7 +8,7 @@ export default function Reset({ onBack, onStarted, resetAt, onNew, reportText, i
   const [recovery, setRecovery] = useState(null); // null | { silicon }
 
   const start = async () => {
-    if (!window.confirm('This will wipe EVERYTHING on this machine and reinstall the system. Carry on?')) return;
+    if (!(await askConfirm('This will wipe EVERYTHING on this machine and reinstall the system. Carry on?', { ok: 'WIPE IT', danger: true }))) return;
     setError('');
     const t = Date.now();
     onStarted(t);

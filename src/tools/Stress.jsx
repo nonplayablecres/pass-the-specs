@@ -198,7 +198,11 @@ export default function Stress({ report, info }) {
         <span className="pixel" style={{ fontSize: 11, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(elapsed).padStart(2, '0')}/${secs}`}</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
-        <canvas key={runId} ref={canvasRef} width="480" height="270" style={{ width: 320, height: 180, background: '#000', border: '1px solid var(--line)' }} aria-label="Graphics load" />
+        {/* Once the test hands the graphics back, the canvas would show a broken-picture icon: hide it */}
+        <div style={{ position: 'relative', width: 320, height: 180, background: '#000', border: '1px solid var(--line)', flex: '0 0 auto' }}>
+          <canvas key={runId} ref={canvasRef} width="480" height="270" style={{ width: '100%', height: '100%', display: 'block', visibility: phase === 'running' ? 'visible' : 'hidden' }} aria-label="Graphics load" />
+          {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: 'var(--muted)' }}>{phase === 'done' ? 'GRAPHICS DONE' : 'GRAPHICS'}</span>}
+        </div>
         <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="stress-bars" role="img" aria-label="Processor speed over time">
             {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: cpu[i] ? `${Math.max(4, (cpu[i] / max) * 100)}%` : 2 }} />)}

@@ -73,6 +73,9 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
   const [listOpen, setListOpen] = useState(false);
   const [saved, setSaved] = useState(null);
   const lastFile = useRef(null);
+  // Tester name: remembered on this computer so it's only typed once per shift
+  const [tester, setTester] = useState(() => { try { return localStorage.getItem('pts-tester') || ''; } catch { return ''; } });
+  const changeTester = (v) => { setTester(v); try { localStorage.setItem('pts-tester', v); } catch { /* not saved */ } };
   const [battReport, setBattReport] = useState(null);
 
   // Save Windows' full battery report next to the test report (once per test)
@@ -93,6 +96,7 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
   const text = [
     `Pass the Specs v${version}: ${verdict} ${passes.length}/${passes.length + fails.length}${nas.length ? ` (${nas.length} N/A)` : ''}`,
     testOrder ? `Test order: ${testOrder}` : null,
+    tester.trim() ? `Tester: ${tester.trim()}` : null,
     title ? `Tested as: ${title}` : deviceName ? `Device: ${deviceName}` : null,
     serial ? `Serial: ${serial}` : null,
     chosen ? `CeX listing: ${chosen.boxName}` : null,
@@ -128,7 +132,7 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
     setPdf('saving');
     const html = reportHtml({
       info: info || { serial }, rows, title, deviceName, deviceType, testOrder, boxId, colour,
-      listing: chosen ? chosen.boxName : '', grade: chosen ? chosen.grade : '', sell: chosen ? chosen.sell : null,
+      listing: chosen ? chosen.boxName : '', tester: tester.trim(), grade: chosen ? chosen.grade : '', sell: chosen ? chosen.sell : null,
       notes: notes.map((r) => `${r.title}: ${r.note}`).join(' · '), version, finishedAt, elapsedText: formatTime(elapsed),
       session: sessionId(serial, startedAt), fileName: reportName
     });
@@ -221,6 +225,11 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
             {chosen ? <span className="name">{chosen.boxName}</span> : (listingName || title) && <span className="name">{listingName || title}</span>}
             <input aria-label="Box ID" placeholder="Or type a box ID" value={boxId} onChange={(e) => setBoxId(e.target.value.toUpperCase())} />
           </div>
+          {setTestOrder && (
+            <label className="field" style={{ fontSize: 12 }}>Tester name
+              <input value={tester} onChange={(e) => changeTester(e.target.value)} placeholder="Your name" />
+            </label>
+          )}
           {setTestOrder && (
             <label className="field" style={{ fontSize: 12 }}>Test order number
               <input value={testOrder} onChange={(e) => setTestOrder(e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. ET1011444" />

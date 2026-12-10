@@ -89,13 +89,15 @@ const MOCK_DRIVES = [
   { number: 2, model: 'ST1000DM010-2EP102', serial: 'Z9A1B2C3', media: 'HDD', bus: 'SATA', spindle: 7200, sizeBytes: 1000204886016, health: 'Healthy', boot: false, temp: 34, wear: null, hours: 21877, readErrors: 0, writeErrors: 0, predictFail: false, smart: { 5: { raw: 8 }, 197: { raw: 0 }, 198: { raw: 0 }, 9: { raw: 21877 } }, volumes: [{ letter: 'F', label: '', fs: 'NTFS', size: 1000202833920, free: 999000000000 }] }
 ];
 
+let mockDrain = 0;
 export const bridge = {
   inShell: hasShell,
   async systemInfo() {
     if (hasShell) return window.pts.systemInfo();
     await new Promise((r) => setTimeout(r, 700));
     const q = window.location.search;
-    return { ok: true, info: /custom/.test(q) ? MOCK_CUSTOM : /asus/.test(q) ? MOCK_ASUS : /mac/.test(q) ? MOCK_MAC : MOCK, mock: true };
+    const info = /custom/.test(q) ? MOCK_CUSTOM : /asus/.test(q) ? MOCK_ASUS : /mac/.test(q) ? MOCK_MAC : MOCK;
+    return { ok: true, info: /touch/.test(q) ? { ...info, touch: true } : info, mock: true };
   },
   async appInfo() {
     if (hasShell) return window.pts.appInfo();
@@ -161,9 +163,17 @@ export const bridge = {
     return { ok: true, file: name + '.pdf (preview opened)' };
   },
   openReport(file) { return hasShell && window.pts.openReport ? window.pts.openReport(file) : Promise.resolve({ ok: false }); },
+  // Battery charge right now (drain test). Old app copies: falls back to the browser's battery reading.
+  get hasBatteryNow() { return !hasShell || !!window.pts.batteryNow; },
+  async batteryNow() {
+    if (hasShell) return window.pts.batteryNow ? window.pts.batteryNow() : { ok: false, error: 'old-app' };
+    mockDrain = (mockDrain || 0) + 1;
+    return { ok: true, present: true, plugged: mockDrain < 3, remaining: 41230 - mockDrain * 9, full: 52000, rate: 6200, unit: 'mWh' };
+  },
+  refocus() { if (hasShell && window.pts.refocus) window.pts.refocus(); },
   async factoryReset() {
     if (hasShell) return window.pts.factoryReset();
-    window.alert('In the real app this opens the Windows "Reset this PC" screen.');
+    console.log('In the real app this opens the Windows "Reset this PC" screen.');
     return { ok: true };
   },
   // Drive tester. hasDrives = false on older app copies (needs the new exe / Mac app).

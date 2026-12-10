@@ -6,6 +6,7 @@ import Result from './screens/Result.jsx';
 import Reset from './screens/Reset.jsx';
 import Splash from './screens/Splash.jsx';
 import { InkFilter } from './components/Logo.jsx';
+import { ConfirmHost, askConfirm } from './components/Confirm.jsx';
 import { DEVICE_TYPES, checksFor } from './data/checklists.js';
 import { cexTitle, evaluate, machineName, parseListing } from './lib/autoChecks.js';
 import { bridge } from './lib/bridge.js';
@@ -129,8 +130,8 @@ export default function App() {
 
   // The logo goes back to the start. Mid-test that would lose the answers, so ask first;
   // after the result the report is already saved.
-  const goHome = () => {
-    if (screen === 'run' && !window.confirm('Leave this test? Results will be lost.')) return;
+  const goHome = async () => {
+    if (screen === 'run' && !(await askConfirm('Leave this test? Results will be lost.', { ok: 'LEAVE TEST', danger: true }))) return;
     newTest();
   };
 
@@ -150,13 +151,14 @@ export default function App() {
       )}
       {isComputer && <button type="button" className="link-btn" onClick={() => runScan(false)} disabled={scan.loading}>{scan.loading ? 'Scanning…' : '↻ Re-scan'}</button>}
       {screen === 'run' && <button type="button" className="link-btn" onClick={finish}>Finish</button>}
-      <button type="button" className="link-btn" onClick={() => { if (window.confirm('Leave this test? Results will be lost.')) newTest(); }}>Exit</button>
+      <button type="button" className="link-btn" onClick={async () => { if (await askConfirm('Leave this test? Results will be lost.', { ok: 'LEAVE TEST', danger: true })) newTest(); }}>Exit</button>
     </>
   );
 
   return (
     <div className="app">
       <InkFilter />
+      <ConfirmHost />
       {splash && <Splash done={!scan.loading} version={appInfo.uiVersion} update={update} onFinished={hideSplash} />}
       {update && update.status === 'ready' && screen !== 'start' && (
         <div className="update-bar">

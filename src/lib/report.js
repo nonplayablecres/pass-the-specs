@@ -45,6 +45,7 @@ export function reportHtml(d) {
     pair('Model', d.title || d.deviceName),
     pair('Device type', d.deviceType),
     pair('Test order', d.testOrder || '-'),
+    pair('Tester', d.tester || '-'),
     pair('Box ID', d.boxId || '-'),
     pair('CeX listing', d.listing),
     pair('Tested in', d.elapsedText),
@@ -121,7 +122,7 @@ export function reportHtml(d) {
   <div class="box tests">${tests}</div>
   <div class="bar">Grade</div>
   <div class="box row">
-    <table>${pair('Device test type', 'Buy-in')}${pair('Grade', d.grade || '-')}${pair('Price (sell)', d.sell != null ? '£' + d.sell : null)}</table>
+    <table>${pair('Device test type', 'Buy-in')}${pair('Tester name', d.tester || '-')}${pair('Grade', d.grade || '-')}${pair('Price (sell)', d.sell != null ? '£' + d.sell : null)}</table>
     <table>${pair('Test order', d.testOrder || '-')}${pair('Box ID', d.boxId || '-')}${pair('Notes', d.notes || '-')}</table>
   </div>
   <div class="foot">Pass the Specs · generated ${esc(when)}</div>
