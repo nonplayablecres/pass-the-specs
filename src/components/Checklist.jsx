@@ -1,3 +1,4 @@
+import CheckIcon from './CheckIcon.jsx';
 // Pop-up list of every check with its status. Tap one to go straight to it.
 export default function Checklist({ items, results, currentId, onPick, onClose }) {
   return (
@@ -14,6 +15,7 @@ export default function Checklist({ items, results, currentId, onPick, onClose }
           return (
             <button key={c.id} type="button" className={'checklist-row' + (here ? ' current' : '')} onClick={() => onPick(c.id)}>
               <span className={'cl-mark ' + (st || '')}>{st === 'pass' ? '✓' : st === 'fail' ? '✕' : here ? '●' : ''}</span>
+              <CheckIcon check={c} size={24} className="cl-icon" />
               <span style={{ flex: 1, textAlign: 'left' }}>{c.title}</span>
               <span className="muted" style={{ fontSize: 12 }}>{st === 'pass' ? 'Passed' : st === 'fail' ? 'Failed' : 'To do'}</span>
             </button>

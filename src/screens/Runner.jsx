@@ -14,6 +14,7 @@ import Card from '../tools/Card.jsx';
 import Mobicode from '../tools/Mobicode.jsx';
 import Fingerprint from '../tools/Fingerprint.jsx';
 import Checklist from '../components/Checklist.jsx';
+import CheckIcon from '../components/CheckIcon.jsx';
 import Monitor from '../tools/Monitor.jsx';
 import Media from '../tools/Media.jsx';
 import Mouse from '../tools/Mouse.jsx';
@@ -107,7 +108,7 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
         {items.map((c, i) => {
           const res = results[c.id];
           const cls = ['seg', i === idx ? 'current' : res ? res.status : ''].join(' ');
-          return <button key={c.id} type="button" className={cls} aria-label={`${c.title}${res ? ', ' + res.status : ''}`} onClick={() => { setIdx(i); setNoteOpen(false); }} />;
+          return <button key={c.id} type="button" className={cls} title={c.title} aria-label={`${c.title}${res ? ', ' + res.status : ''}`} onClick={() => { setIdx(i); setNoteOpen(false); }} />;
         })}
       </nav>
 
@@ -117,7 +118,10 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
             <div className="card-head">
               <div className="card-head-text">
                 <span className="eyebrow">{check.section}</span>
-                <h1 className="card-title">{check.title}</h1>
+                <div className="card-title-row">
+                  <span className="card-icon" key={check.id}><CheckIcon check={check} size={48} /></span>
+                  <h1 className="card-title">{check.title}</h1>
+                </div>
                 <p className="card-how">{check.how}</p>
               </div>
               <span className="counter">{String(idx + 1).padStart(2, '0')}<small>/{String(items.length).padStart(2, '0')}</small></span>
@@ -146,7 +150,10 @@ export default function Runner({ items, results, setResult, setNote, onFinish, i
             <div className="card-head">
               <div className="card-head-text">
                 <span className="done-tag">✓ ALL CLEAR</span>
-                <h1 className="card-title">Checks done</h1>
+                <div className="card-title-row">
+                  <span className="card-icon done"><CheckIcon size={48} /></span>
+                  <h1 className="card-title">Checks done</h1>
+                </div>
                 <p className="card-how">Every check has an answer. See the result to pick the grade and print the label.</p>
               </div>
               <span className="counter">{String(items.length).padStart(2, '0')}<small>/{String(items.length).padStart(2, '0')}</small></span>

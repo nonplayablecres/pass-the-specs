@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import CheckIcon from '../components/CheckIcon.jsx';
 import JsBarcode from 'jsbarcode';
 import { formatTime } from '../components/Header.jsx';
 import { bridge } from '../lib/bridge.js';
@@ -197,7 +198,7 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
               <span className="eyebrow" style={{ paddingBottom: 8 }}>Needs fixing</span>
               {fails.map((r) => (
                 <div className="issue" key={r.id}>
-                  <b>✕</b>
+                  <span className="issue-icon"><CheckIcon check={r} size={24} /><b>✕</b></span>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 18, lineHeight: '28px', fontWeight: 700 }}>{r.title}</span>
                     {(r.detail || r.note) && <span style={{ fontSize: 14, color: '#c4c4cc' }}>{[r.detail, r.note].filter(Boolean).join(' · ')}</span>}
@@ -208,7 +209,7 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
               ))}
               {open.map((r) => (
                 <div className="issue" key={r.id} style={{ background: 'var(--panel)', borderColor: 'var(--line)', borderLeftColor: 'var(--line-strong)' }}>
-                  <b style={{ color: 'var(--muted)' }}>?</b><span style={{ flex: 1, fontSize: 18, lineHeight: '28px', fontWeight: 700 }}>{r.title}</span><button type="button" className="btn" style={{ minHeight: 'var(--h-sm)' }} onClick={() => onRetest(r.id)}>DO IT NOW</button>
+                  <span className="issue-icon" style={{ color: 'var(--muted)' }}><CheckIcon check={r} size={24} /><b style={{ color: 'var(--muted)' }}>?</b></span><span style={{ flex: 1, fontSize: 18, lineHeight: '28px', fontWeight: 700 }}>{r.title}</span><button type="button" className="btn" style={{ minHeight: 'var(--h-sm)' }} onClick={() => onRetest(r.id)}>DO IT NOW</button>
                 </div>
               ))}
             </div>
@@ -219,7 +220,7 @@ export default function Result({ info, colour, deviceType, startedAt, finishedAt
               <span className="eyebrow" style={{ color: 'var(--muted)' }}>Checked automatically</span>
               <div className="list2">
                 {autos.map((r) => (
-                  <div key={r.id}><span style={{ color: 'var(--green-text)', fontWeight: 900 }}>✓</span><span>{r.title}</span><span className="v">{r.detail}</span></div>
+                  <div key={r.id}><CheckIcon check={r} size={24} style={{ color: 'var(--green-text)', flex: 'none' }} /><span>{r.title}</span><span className="v">{r.detail}</span></div>
                 ))}
               </div>
             </div>

@@ -1,6 +1,7 @@
 import { DEVICE_TYPES, checksFor } from '../data/checklists.js';
 import { SETTINGS, isIMac, macColoursFor, parseListing } from '../lib/autoChecks.js';
 import Battery from '../components/Battery.jsx';
+import CheckIcon from '../components/CheckIcon.jsx';
 import { Lockup } from '../components/Logo.jsx';
 
 const MODEL_HINT = {
@@ -165,7 +166,7 @@ export default function Start({ colour, setColour, scan, detectedType, title, sp
             <div className="bar big"><div style={{ width: `${Math.round((autoDone / autoRows.length) * 100)}%`, background: autoBad ? 'var(--red)' : 'var(--green)' }} /></div>
             {autoRows.map((r, i) => (
               <div key={r.id} className="side-row">
-                <span><b style={{ color: r.status === 'fail' ? 'var(--red-text)' : r.status === 'diff' ? 'var(--amber)' : 'var(--green-text)' }}>{r.status === 'fail' ? '✕' : r.status === 'diff' ? '!' : '✓'}</b> {r.title}</span>
+                <span className="side-check" style={{ color: r.status === 'fail' ? 'var(--red-text)' : r.status === 'diff' ? 'var(--amber)' : 'var(--green-text)' }}><CheckIcon check={r} size={16} /><b>{r.status === 'fail' ? '✕' : r.status === 'diff' ? '!' : '✓'}</b></span><span style={{ flex: 1 }}>{r.title}</span>
               </div>
             ))}
           </div>

@@ -154,6 +154,18 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .card-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
 .card-head-text { flex: 1 1 520px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card-title { margin: 0; font-family: var(--display); font-weight: 800; font-size: 96px; line-height: 80px; letter-spacing: 1px; text-transform: uppercase; }
+/* Icon tile beside each check's title: shows what's being tested at a glance */
+.card-title-row { display: flex; align-items: flex-start; gap: 20px; }
+.card-title-row .card-title { flex: 1 1 auto; min-width: 0; }
+.card-icon { flex: none; width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; background: var(--panel); background-image: radial-gradient(100% 100% at 0% 0%, rgba(227, 18, 28, 0.2), transparent 70%); border: 1px solid var(--line-strong); box-shadow: inset 0 -4px 0 var(--red); color: var(--ink); }
+.card-icon.done { color: var(--green-text); background-image: radial-gradient(100% 100% at 0% 0%, rgba(34, 197, 94, 0.2), transparent 70%); box-shadow: inset 0 -4px 0 var(--green-text); }
+.check-icon { display: block; flex: none; }
+.cl-icon { color: var(--muted); }
+.checklist-row.current .cl-icon { color: var(--ink); }
+.issue-icon { display: flex; align-items: center; gap: 8px; color: var(--red-text); }
+.side-check { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.side-row { align-items: center; justify-content: flex-start; }
+.list2 div { align-items: center; }
 .card-how { margin: 0; font-size: 18px; line-height: 28px; color: #c4c4cc; max-width: 680px; }
 .counter { font-family: var(--pixel); font-size: 24px; line-height: 24px; }
 .counter small { font-size: 8px; color: var(--dim); }
@@ -613,6 +625,8 @@ button.badge.on { background: var(--red); }
 @media (max-width: 760px) {
   .types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .title-xl, .card-title { font-size: 64px; line-height: 56px; }
+  .card-icon { width: 56px; height: 56px; }
+  .card-icon svg { width: 32px; height: 32px; }
   .verdict { font-size: 64px; }
   .row2, .list2 { grid-template-columns: 1fr; }
   .home-main { padding: 24px 20px; }
@@ -622,6 +636,8 @@ button.badge.on { background: var(--red); }
   .runner { padding: 32px 24px; }
   .card { gap: 20px; }
   .card-title { font-size: 80px; line-height: 64px; }
+  .card-icon { width: 64px; height: 64px; }
+  .card-icon svg { width: 40px; height: 40px; }
   .answer button { min-height: var(--h-lg); font-size: 32px; line-height: 32px; }
 }
 
