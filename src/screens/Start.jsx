@@ -20,7 +20,8 @@ const MODEL_HINT = {
   controller: 'e.g. DualSense',
   speakers: 'e.g. JBL Flip 6',
   webcam: 'e.g. Logitech C920 or Elgato HD60 S',
-  tablet: 'e.g. Wacom Intuos S'
+  tablet: 'e.g. Wacom Intuos S',
+  usbhub: 'Found automatically when it’s plugged in, or type it (e.g. Dell WD19)'
 };
 
 export default function Start({ phoneTabs = null, dropped = [], onDiscard = () => {}, phoneRows = [], phones = [], phone = null, phoneError = '', resume = null, onResume, onFresh, history = [], kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {

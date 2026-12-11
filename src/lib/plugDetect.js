@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { bridge } from './bridge.js';
+import { freshBox, hubBoxes, markHandled, noteBoxes } from './hubWatch.js';
 
 // Spots what gets plugged in, so the right tester opens by itself.
 // Only listens while `active` (the start screen, after the splash): it never
@@ -14,9 +16,30 @@ const HEADSET = /headphone|headset|earphone|earbud|airpods|buds|wh-|wf-|bose|jab
 //   - Speakers: a new sound output that isn't a headset picks the Speakers choice (doesn't start:
 //     a monitor with speakers adds one too).
 //   - Drawing tablets: the pen touching the screen opens the tablet test.
-export function usePlugDetect({ active, onController, onMidi, onHeadphones, onCamera = () => {}, onSpeakers = () => {}, onPen = () => {} }) {
-  const cb = useRef({ onController, onMidi, onHeadphones, onCamera, onSpeakers, onPen });
-  cb.current = { onController, onMidi, onHeadphones, onCamera, onSpeakers, onPen };
+//   - USB hubs / docks (Hub app only): a new one opens its test. Whatever was plugged in when
+//     the app started (the dock that's always on this PC) never does.
+export function usePlugDetect({ active, onController, onMidi, onHeadphones, onCamera = () => {}, onSpeakers = () => {}, onPen = () => {}, onHub = null }) {
+  const cb = useRef({ onController, onMidi, onHeadphones, onCamera, onSpeakers, onPen, onHub });
+  cb.current = { onController, onMidi, onHeadphones, onCamera, onSpeakers, onPen, onHub };
+
+  // USB hubs + docks: a gentle look every 4 s while the start screen is showing
+  useEffect(() => {
+    if (!active || !onHub) return undefined;
+    let stop = false; let t = null;
+    const look = async () => {
+      const r = await bridge.ports().catch(() => null);
+      if (stop) return;
+      if (r && r.ok) {
+        const boxes = hubBoxes(r.ports);
+        noteBoxes(boxes);
+        const fresh = freshBox(boxes);
+        if (fresh) { markHandled(fresh.container); cb.current.onHub && cb.current.onHub(fresh); return; }
+      }
+      t = setTimeout(look, 4000);
+    };
+    look();
+    return () => { stop = true; clearTimeout(t); };
+  }, [active, !!onHub]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drawing tablet pens
   useEffect(() => {

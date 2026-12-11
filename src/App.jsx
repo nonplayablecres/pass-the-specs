@@ -9,6 +9,7 @@ import { InkFilter } from './components/Logo.jsx';
 import { ConfirmHost, askConfirm } from './components/Confirm.jsx';
 import { loopbackResult } from './lib/loopback.js';
 import { usePlugDetect, padName } from './lib/plugDetect.js';
+import { hubBoxes, noteBoxes } from './lib/hubWatch.js';
 import { DEVICE_TYPES, checksFor } from './data/checklists.js';
 import { cexTitle, evaluate, machineName, parseListing } from './lib/autoChecks.js';
 import { bridge } from './lib/bridge.js';
@@ -77,7 +78,11 @@ export default function App() {
     bridge.appInfo().then((i) => {
       setAppInfo(i);
       kindRef.current = i.kind || 'both';
-      if (kindRef.current === 'hub') setDeviceState(null); // nothing picked until something's plugged in
+      if (kindRef.current === 'hub') {
+        setDeviceState(null); // nothing picked until something's plugged in
+        // Remember the hub / dock that's always on this PC straight away, so it's never tested
+        bridge.ports().then((r) => { if (r && r.ok) noteBoxes(hubBoxes(r.ports)); }).catch(() => {});
+      }
       runScan(true);
     }).catch(() => { kindRef.current = 'both'; runScan(true); });
     return bridge.onUpdate(setUpdate);
@@ -167,7 +172,8 @@ export default function App() {
     onHeadphones: (name) => { setDevice('headphones'); setNotice(`${name} detected: Headphones picked`); },
     onSpeakers: (name) => { setDevice('speakers'); setNotice(`${name.replace(/\s*\(.*\)\s*$/, '')} detected: Speakers picked`); },
     onCamera: (name) => { setDevice('webcam'); setNotice(`${name.replace(/\s*\(.*\)\s*$/, '')} detected: camera test started`); start(); },
-    onPen: () => { setDevice('tablet'); setNotice('Pen detected: drawing tablet test started'); start(); }
+    onPen: () => { setDevice('tablet'); setNotice('Pen detected: drawing tablet test started'); start(); },
+    onHub: kind === 'hub' ? (box) => { setDevice('usbhub'); setNotice(`${box.name} plugged in: ${box.dock ? 'dock' : 'hub'} test started`); start(); } : null
   });
 
   // Controller unplugged during its test (or on its result page): back to the start screen,

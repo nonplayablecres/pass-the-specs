@@ -127,7 +127,26 @@ export const bridge = {
     // Disc: put in, then ejected + closed a few times
     const loaded = mockPoll > 1 && ![3, 5, 7].includes(mockPoll);
     const discs = [{ name: 'HL-DT-ST DVDRAM GH24NSD1 ATA Device', drive: 'E:', loaded, label: loaded ? 'FIFA 23' : '', sizeMB: loaded ? 7800 : 0 }];
-    return { ok: true, displays: mockPoll > 3 ? 2 : 1, ports: { usb, card: { present: mockPoll > 3, name: 'SD Card 32GB' }, ethernet: { present: true, up: mockPoll > 5 }, audio: mockPoll > 6 ? ['Headphones (Realtek Audio)'] : [], discs } };
+    // USB hubs: this PC's own dock is always there; add ?usbhub to plug a test hub in, then a stick
+    // into each port (the third port only manages USB 2 with the same stick: a slow port)
+    const OWN = '{11111111-0000-0000-0000-000000000001}'; const T = '{22222222-0000-0000-0000-000000000002}';
+    const tree = [
+      { id: 'USB\\VID_0BDA&PID_5411\\OWN2', name: 'Generic USB Hub', cls: 'USB', parent: 'ROOT', container: OWN, hub: true, superSpeed: false, portNo: 1 },
+      { id: 'USB\\VID_0BDA&PID_0411\\OWN3', name: 'Generic SuperSpeed USB Hub', cls: 'USB', parent: 'ROOT', container: OWN, hub: true, superSpeed: true, portNo: 1 },
+      { id: 'USB\\VID_413C&PID_B06E\\OWNDOCK', name: 'Dell WD19 Dock', cls: 'USB', parent: 'USB\\VID_0BDA&PID_5411\\OWN2', container: OWN, hub: false, superSpeed: false, portNo: 5 },
+      { id: 'USB\\VID_046D&PID_C52B\\5&1&0&1', name: 'USB Receiver', cls: 'HIDClass', parent: 'USB\\VID_0BDA&PID_5411\\OWN2', container: '{33333333-0000-0000-0000-000000000003}', hub: false, superSpeed: false, portNo: 2 }
+    ];
+    if (/usbhub/.test(window.location.search) && mockPoll > 1) {
+      const H2 = 'USB\\VID_2109&PID_2817\\T2'; const H3 = 'USB\\VID_2109&PID_0817\\T3';
+      tree.push({ id: H2, name: 'USB2.0 Hub', cls: 'USB', parent: 'ROOT', container: T, hub: true, superSpeed: false, portNo: 3 }, { id: H3, name: 'USB3.0 Hub', cls: 'USB', parent: 'ROOT', container: T, hub: true, superSpeed: true, portNo: 3 },
+        { id: 'USB\\VID_2109&PID_0102\\TB', name: 'Anker 7-in-1 USB-C Hub', cls: 'USB', parent: H2, container: T, hub: false, superSpeed: false, portNo: 5 });
+      const stick = (port, usb3) => ({ id: 'USB\\VID_0781&PID_5581\\4C530001231018', name: 'USB Mass Storage Device', cls: 'USB', parent: usb3 ? H3 : H2, container: '{44444444-0000-0000-0000-000000000004}', hub: false, superSpeed: false, portNo: port });
+      // The stick moves to the next port every 2.5 s
+      if (!window.__hubT0) window.__hubT0 = Date.now();
+      const step = Math.floor((Date.now() - window.__hubT0) / 2500);
+      if (step >= 1) tree.push(step === 1 ? stick(1, true) : step === 2 ? stick(2, true) : step === 3 ? stick(3, false) : stick(4, true));
+    }
+    return { ok: true, displays: mockPoll > 3 ? 2 : 1, ports: { tree, netBox: [], audioBox: [], usb, card: { present: mockPoll > 3, name: 'SD Card 32GB' }, ethernet: { present: true, up: mockPoll > 5 }, audio: mockPoll > 6 ? ['Headphones (Realtek Audio)'] : [], discs } };
   },
   async cexSearch(query) {
     if (hasShell) return window.pts.cexSearch(query);

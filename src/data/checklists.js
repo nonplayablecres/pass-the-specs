@@ -31,6 +31,7 @@ export const DEVICE_TYPES = [
   { id: 'phone', name: 'Phone / tablet', list: 'phone', ready: true, hubOnly: true, icon: 'M7 2h10v20H7zM11 18h2' },
   { id: 'speakers', name: 'Speakers', list: 'speakers', ready: true, hubOnly: true, icon: 'M6 3h12v18H6zM12 14a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM12 6.5h.01' },
   { id: 'webcam', name: 'Webcam / capture', list: 'webcam', ready: true, hubOnly: true, icon: 'M12 3a6 6 0 110 12 6 6 0 010-12zM12 7a2 2 0 110 4 2 2 0 010-4zM8 21h8M12 15v6' },
+  { id: 'usbhub', name: 'USB hub / dock', list: 'usbhub', ready: true, hubOnly: true, icon: 'M4 9h16v6H4zM7 12h2M11 12h2M15 12h2M12 9V5M10 5h4' },
   { id: 'tablet', name: 'Drawing tablet', list: 'tablet', ready: true, hubOnly: true, icon: 'M3 5h18v14H3zM14 8l3 3-6 6H8v-3z' }
 ];
 
@@ -42,7 +43,7 @@ export const HUB_GROUPS = [
   { id: 'audio', name: 'Audio + DJ', sub: 'headphones · mics · speakers · DJ', kinds: ['headphones', 'microphone', 'speakers', 'midi'], icon: 'M4 14v-2a8 8 0 0116 0v2M4 14h3v6H4zM17 14h3v6h-3z' },
   { id: 'screen', name: 'Screen + camera', sub: 'monitors · webcams · capture', kinds: ['monitor', 'webcam'], icon: 'M3 4h18v12H3zM12 16v4M8 20h8' },
   { id: 'input', name: 'Keyboard + mouse', sub: 'and drawing tablets', kinds: ['keyboard', 'mouse', 'tablet'], icon: 'M2 8h20v9H2zM6 11h.01M10 11h.01M14 11h.01M18 11h.01M7 14h10' },
-  { id: 'parts', name: 'Drives + parts', sub: 'drives · cards · USB sticks · GPU', kinds: ['drive', 'gpu'], icon: 'M3 6h18v12H3zM7 14h.01M11 14h6M3 10h18' }
+  { id: 'parts', name: 'Drives + parts', sub: 'drives · cards · GPU · hubs', kinds: ['drive', 'gpu', 'usbhub'], icon: 'M3 6h18v12H3zM7 14h.01M11 14h6M3 10h18' }
 ];
 export const groupOf = (device) => HUB_GROUPS.find((g) => g.kinds.includes(device)) || null;
 
@@ -205,7 +206,15 @@ export const TABLET_CHECKS = [
   { id: 'tb4', section: M, title: 'Nib, surface + cable', how: 'Spare nibs if any, the nib isn’t worn flat, no deep scratches on the drawing area, cable and pen holder included.' }
 ];
 
+// USB hubs + docking stations (plugged into the Hub PC; its own dock is ignored)
+export const HUB_CHECKS = [
+  { id: 'u1', section: M, title: 'Every port', how: 'Plug a USB stick or mouse into each port in turn: each one ticks by itself with its speed. Docks: plug a screen, a network cable and headphones in too.', tool: 'usbhub' },
+  { id: 'u2', section: M, title: 'Charging + power', how: 'Docks and hubs with a power socket: does a laptop charge through it?', steps: ['Plug the dock’s power adapter in.', 'Connect a laptop by USB-C: its battery icon should show charging.', 'Hub with no power socket? Just press PASS.'] },
+  { id: 'u3', section: M, title: 'Condition + cable', how: 'Cable not frayed or bent at the plug, no loose ports, power adapter included if it came with one.' }
+];
+
 const LISTS = {
+  usbhub: HUB_CHECKS,
   speakers: SPEAKER_CHECKS, webcam: WEBCAM_CHECKS, tablet: TABLET_CHECKS,
   console: CONSOLE_CHECKS, controller: CONTROLLER_CHECKS, monitor: MONITOR_CHECKS, headphones: HEADPHONE_CHECKS,
   microphone: MIC_CHECKS, keyboard: KEYBOARD_CHECKS, mouse: MOUSE_CHECKS, drive: DRIVE_CHECKS, gpu: GPU_CHECKS, midi: MIDI_CHECKS, phone: PHONE_CHECKS, computer: COMPUTER_CHECKS

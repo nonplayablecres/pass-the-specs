@@ -18,6 +18,37 @@ $out.usb = @($usb | ForEach-Object {
   [ordered]@{ id = $_.InstanceId; name = "$($_.FriendlyName)"; port = $(if ($l -match 'Port_#') { $l } elseif ($lp) { $lp } elseif ($l) { $l } else { $_.InstanceId }); usbc = ($lp -match 'USB4|TBT|UCSI') }
 })
 
+# USB hubs + docks (Hub app): which hub each device hangs off, and which physical box each
+# belongs to. ContainerId groups the parts of one physical hub / dock (its USB 2 and USB 3
+# halves, its network socket, its sound card), so a dock under test is told apart from the
+# dock that's always on this PC.
+$par = @{}; $con = @{}
+if ($usb.Count) {
+  foreach ($p in (Get-PnpDeviceProperty -InstanceId $usb.InstanceId -KeyName 'DEVPKEY_Device_Parent')) { $par[$p.InstanceId] = "$($p.Data)" }
+  foreach ($p in (Get-PnpDeviceProperty -InstanceId $usb.InstanceId -KeyName 'DEVPKEY_Device_ContainerId')) { $con[$p.InstanceId] = "$($p.Data)" }
+}
+$out.tree = @($usb | ForEach-Object {
+  $n = "$($_.FriendlyName)"
+  $l = $loc[$_.InstanceId]
+  [ordered]@{
+    id = $_.InstanceId; name = $n; cls = "$($_.Class)"; parent = $par[$_.InstanceId]; container = $con[$_.InstanceId]
+    hub = ("$($_.Class)" -eq 'USB' -and $n -match 'hub')
+    superSpeed = ($n -match 'SuperSpeed|USB ?3|3\.0|3\.1|3\.2')
+    portNo = $(if ($l -match 'Port_#0*(\d+)') { [int]$matches[1] } else { 0 })
+  }
+})
+# Network sockets and sound outputs, with the box they belong to (a dock's own ones share its container)
+$nets = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { "$($_.MediaType)" -eq '802.3' })
+$out.netBox = @($nets | ForEach-Object {
+  $c = $null; try { $c = "$((Get-PnpDeviceProperty -InstanceId $_.PnPDeviceID -KeyName 'DEVPKEY_Device_ContainerId').Data)" } catch {}
+  [ordered]@{ name = "$($_.InterfaceDescription)"; up = ($_.Status -eq 'Up'); speed = "$($_.LinkSpeed)"; container = $c }
+})
+$eps = @(Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.Status -eq 'OK' })
+$out.audioBox = @($eps | ForEach-Object {
+  $c = $null; try { $c = "$((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_ContainerId').Data)" } catch {}
+  [ordered]@{ name = "$($_.FriendlyName)"; container = $c }
+})
+
 # A memory card in a card reader: an SD / MMC disk, or a card-reader disk that has a card in it
 $cardDisks = @(Get-Disk | Where-Object { $_.Size -gt 0 -and ("$($_.BusType)" -match 'SD|MMC' -or "$($_.FriendlyName)" -match 'card|SD/|SD |MMC|reader|SDXC|SDHC|Multi') })
 if (-not $cardDisks.Count) {
