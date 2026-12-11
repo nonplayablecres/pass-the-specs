@@ -229,6 +229,12 @@ export const bridge = {
     await wait(1500);
     return { ok: true, fsType: String(opts.fsType || 'exfat').toUpperCase() };
   },
+  async driveCapacity(opts) {
+    if (hasShell) return window.pts.driveCapacity ? window.pts.driveCapacity(opts) : { ok: false, old: true, error: 'The real capacity check needs the newest Hub download.' };
+    for (let i = 1; i <= 8; i++) { await wait(250); mockProgress.forEach((fn) => fn({ phase: i <= 4 ? 'write' : 'read', done: i / 8 })); }
+    const size = Number(opts.sizeBytes) || 64e9;
+    return opts.number === 3 ? { ok: true, size, real: size, fake: false, badPoints: 0, points: 64, formatted: 'EXFAT' } : { ok: true, size, real: size, fake: false, badPoints: 0, points: 64, formatted: 'EXFAT' };
+  },
   async driveStop() { if (hasShell) return window.pts.driveStop(); mockStop = true; return { ok: true }; },
   onDriveProgress(fn) {
     if (hasShell) return window.pts.onDriveProgress ? window.pts.onDriveProgress(fn) : () => {};

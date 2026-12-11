@@ -13,11 +13,12 @@ import Ports from '../tools/Ports.jsx';
 import Card from '../tools/Card.jsx';
 import Mobicode from '../tools/Mobicode.jsx';
 import Fingerprint from '../tools/Fingerprint.jsx';
+import Pen from '../tools/Pen.jsx';
 import Checklist from '../components/Checklist.jsx';
 import CheckIcon from '../components/CheckIcon.jsx';
 import HowTo, { SpecTable, stepsFor } from '../components/HowTo.jsx';
 
-const TOOLS = new Set(['keys', 'keysFull', 'monitor', 'media', 'mouse', 'drive', 'screen', 'speaker', 'mic', 'camera', 'touch', 'trackpad', 'pad', 'photo', 'stress', 'ports', 'card', 'gpu', 'midi', 'drain', 'mobicode', 'fingerprint', 'phone']);
+const TOOLS = new Set(['keys', 'keysFull', 'monitor', 'media', 'mouse', 'drive', 'screen', 'speaker', 'mic', 'camera', 'touch', 'trackpad', 'pad', 'photo', 'stress', 'ports', 'card', 'gpu', 'midi', 'drain', 'mobicode', 'fingerprint', 'phone', 'pen']);
 const isHandCheck = (c, isMac) => !TOOLS.has(c.tool) && !(c.tool === 'profiles' && isMac) && c.id !== 'm5';
 import Monitor from '../tools/Monitor.jsx';
 import Media from '../tools/Media.jsx';
@@ -42,6 +43,7 @@ function Tool({ check, isMac, info, report, model, setModel, phone, onBack, prog
     case 'speaker': return <Speakers report={report} auto={check.id === 'm18'} />;
     case 'mic': return <Mic report={check.id === 'm20' ? report : undefined} />;
     case 'camera': return <Camera report={report} />;
+    case 'pen': return <Pen key={check.id} step={check.id === 'tb2' ? 'buttons' : 'draw'} report={report} />;
     case 'touch': return <Touch report={report} />;
     case 'trackpad': return <Trackpad />;
     case 'pad': return <Controller />;

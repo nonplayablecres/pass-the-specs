@@ -364,4 +364,58 @@ function stop() {
   return { ok: true };
 }
 
-module.exports = { listDrives, scan, speed, format, stop };
+// ---- Real capacity (USB sticks + memory cards) ----------------------------------
+// Fake cards claim more space than they have: writing past the real size wraps round
+// and overwrites the start, or is thrown away. So: wipe the card, write a marked 1 MB
+// block at 64 places from start to end, read them all back, and see where they stop
+// matching. Then format it again so it's ready to use. Only after the tester confirms.
+async function capacity(checksDir, { number, sizeBytes, fsType }, send = () => {}) {
+  if (process.platform !== 'win32') return { ok: false, error: 'The real capacity check needs Windows.' };
+  const n = Number(number);
+  const list = await listDrives(checksDir);
+  const d = list.ok ? list.drives.find((x) => Number(x.number) === n) : null;
+  if (!d || d.boot || Math.abs(Number(d.sizeBytes) - Number(sizeBytes)) > 1e6) {
+    return { ok: false, error: 'Stopped for safety: couldn’t confirm that’s the card being tested (or it’s this computer’s own drive). Nothing was changed.' };
+  }
+  const size = Number(d.sizeBytes);
+  send({ phase: 'wipe', done: 0 });
+  const wipe = await diskpart([`select disk ${n}`, 'attributes disk clear readonly', 'clean']);
+  if (!wipe.ok) return { ok: false, error: /write.?protect/i.test(wipe.out) ? 'The card is write-protected (SD cards: check the lock switch on the side).' : 'Windows couldn’t prepare the card.', details: wipe.out.slice(-800) };
+  const POINTS = 64;
+  const offsets = [];
+  for (let i = 0; i < POINTS; i++) offsets.push(alignDown((size - MB) * (i / (POINTS - 1))));
+  const session = Math.random().toString(36).slice(2, 10);
+  const block = (i) => { const b = Buffer.alloc(MB); const tag = Buffer.from(`PTS-CAPACITY ${session} ${i} `); for (let o = 0; o < MB; o += tag.length) tag.copy(b, o, 0, Math.min(tag.length, MB - o)); return b; };
+  const raw = `\\.\PhysicalDrive${n}`;
+  let fh;
+  try { fh = await fs.promises.open(raw, 'r+'); } catch (err) { return { ok: false, error: 'Windows wouldn’t let the app write to the card (is it running as administrator?).', details: errText(err) }; }
+  let writeFailedAt = null;
+  try {
+    for (let i = 0; i < POINTS; i++) {
+      try { await fh.write(block(i), 0, MB, offsets[i]); } catch (err) { if (writeFailedAt == null) writeFailedAt = i; }
+      send({ phase: 'write', done: (i + 1) / (POINTS * 2) });
+    }
+    await fh.sync().catch(() => {});
+  } finally { await fh.close().catch(() => {}); }
+  // Read back with a fresh handle, so nothing comes from memory
+  const good = [];
+  fh = await fs.promises.open(raw, 'r');
+  try {
+    const buf = Buffer.alloc(MB);
+    for (let i = 0; i < POINTS; i++) {
+      let ok = false;
+      try { await fh.read(buf, 0, MB, offsets[i]); ok = buf.equals(block(i)); } catch { ok = false; }
+      good.push(ok);
+      send({ phase: 'read', done: 0.5 + (i + 1) / (POINTS * 2) });
+    }
+  } finally { await fh.close().catch(() => {}); }
+  const firstBad = good.indexOf(false);
+  const real = firstBad === -1 ? size : offsets[firstBad];
+  // Leave it ready to use either way
+  send({ phase: 'format', done: 1 });
+  const type = ['fat32', 'exfat', 'ntfs'].includes(fsType) ? fsType : size <= 32 * 1e9 ? 'fat32' : 'exfat';
+  const f = await diskpart([`select disk ${n}`, 'create partition primary', `format fs=${type} quick`, 'assign']);
+  return { ok: true, size, real, fake: firstBad !== -1, badPoints: good.filter((g) => !g).length, points: POINTS, writeFailedAt, formatted: f.ok ? type.toUpperCase() : null };
+}
+
+module.exports = { listDrives, scan, speed, format, capacity, stop };

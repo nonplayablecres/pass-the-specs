@@ -129,6 +129,8 @@ export default function Result({ kind, sent, link, onSend, saveKey, extra, onRep
   const notes = rows.filter((r) => r.note);
   const chosen = lookup && lookup.exact ? lookup.exact.find((h) => h.boxId === boxId) : null;
   const priceRequest = lookup && (lookup.status === 'near' || lookup.status === 'none');
+  // Nothing on CeX for it (or no model to look up): it still saves, as a record that it was tested
+  const noListing = !boxId && (!lookup || lookup.status === 'none');
 
   const text = [
     `Pass the Specs v${version}: ${verdict} ${passes.length}/${passes.length + fails.length}${nas.length ? ` (${nas.length} N/A)` : ''}`,
@@ -234,7 +236,7 @@ export default function Result({ kind, sent, link, onSend, saveKey, extra, onRep
             const onStick = saved && saved.sent && saved.sent.waiting;
             const st = saving ? 'now' : !saved ? 'todo' : dirty ? 'warn' : kind === 'machine' && !toHub ? 'warn' : 'pass';
             const head = saving ? 'SAVING…' : !saved ? 'NOT SAVED YET' : dirty ? 'CHANGED SINCE SAVING' : kind !== 'machine' ? `SAVED TO REPORTS · ${at}` : toHub ? `SAVED + SENT TO THE HUB · ${at}` : onStick ? `SAVED TO THE USB STICK · ${at}` : `SAVED · ${at}`;
-            const sub = !saved ? `Pick the grade${setTestOrder ? ', type the test order' : ''}, then press ${kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE REPORT'}.`
+            const sub = !saved ? (noListing ? `Not on CeX? Press ${kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE TEST RECORD'} anyway: it keeps a record that it was tested, with every result.` : `Pick the grade${setTestOrder ? ', type the test order' : ''}, then press ${kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE REPORT'}.`)
               : dirty ? 'Press SAVE CHANGES to update the same report (it won’t make a second one).'
                 : kind !== 'machine' ? 'It’s in Reports on this PC. Saving again updates it.'
                   : toHub ? `${saved.sent.hub || 'The hub'} has the full report. Safe to factory reset this machine.`
@@ -318,7 +320,7 @@ export default function Result({ kind, sent, link, onSend, saveKey, extra, onRep
 
           {/* One main action: save. Once saved it turns green and says when. */}
           <button type="button" className={'btn side-save ' + (saved && !dirty ? 'saved' : 'primary')} onClick={save} disabled={saving}>
-            {saving ? 'SAVING…' : saved && !dirty ? `✓ SAVED ${new Date(saved.at).toTimeString().slice(0, 5)}` : saved ? 'SAVE CHANGES' : kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE REPORT'}
+            {saving ? 'SAVING…' : saved && !dirty ? `✓ SAVED ${new Date(saved.at).toTimeString().slice(0, 5)}` : saved ? 'SAVE CHANGES' : kind === 'machine' ? 'SAVE + SEND TO HUB' : noListing ? 'SAVE TEST RECORD' : 'SAVE REPORT'}
           </button>
           {saved && saved.local && saved.local.ok && (
             <span className="side-saved" title={saved.local.pdf || saved.local.file}>

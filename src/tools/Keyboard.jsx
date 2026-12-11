@@ -44,9 +44,21 @@ const LAYOUTS = {
   full: [{ units: 15, rows: FULL_MAIN }, { units: 3, rows: FULL_NAV }, { units: 4, rows: FULL_PAD }]
 };
 
+// Separate keyboards (Hub): not every one has a number pad, nav keys or F-keys.
+// Each part can be switched off with one click; pressing any of its keys switches it back on.
+const PARTS = [['pad', 'Number pad'], ['nav', 'Nav + arrows'], ['fkeys', 'F-keys']];
+const partOf = (code) => (code.startsWith('Numpad') || code === 'NumLock' ? 'pad'
+  : /^(PrintScreen|ScrollLock|Pause|Insert|Home|PageUp|Delete|End|PageDown|Arrow)/.test(code) ? 'nav'
+    : /^F\d+$/.test(code) ? 'fkeys' : null);
+
 export default function Keyboard({ isMac, full, report }) {
   const [pressed, setPressed] = useState({});
-  const blocks = LAYOUTS[full ? 'full' : isMac ? 'laptop' : 'laptopPad'];
+  const [has, setHas] = useState({ pad: true, nav: true, fkeys: true });
+  const fullBlocks = useMemo(() => {
+    const main = { ...LAYOUTS.full[0], rows: has.fkeys ? FULL_MAIN : [[['Escape', '', 'Esc', 1], gap(14)], ...FULL_MAIN.slice(1)] };
+    return [main, ...(has.nav ? [LAYOUTS.full[1]] : []), ...(has.pad ? [LAYOUTS.full[2]] : [])];
+  }, [has]);
+  const blocks = full ? fullBlocks : LAYOUTS[isMac ? 'laptop' : 'laptopPad'];
   const keysOf = (bs) => [...new Set(bs.flatMap((b) => b.rows.flat().map((k) => k[0])).filter(Boolean))];
   const padUsed = Object.keys(pressed).some((c) => c.startsWith('Numpad') || c === 'NumLock');
   const codes = useMemo(() => keysOf(blocks.filter((b) => !b.optional || padUsed)), [blocks, padUsed]);
@@ -57,6 +69,8 @@ export default function Keyboard({ isMac, full, report }) {
       e.preventDefault();
       e.stopPropagation();
       setPressed((p) => (p[e.code] ? p : { ...p, [e.code]: true }));
+      // A key from a part switched off: it has that part after all
+      const part = partOf(e.code); if (part) setHas((h) => (h[part] ? h : { ...h, [part]: true }));
     };
     // Print Screen only sends "key up" on Windows
     const up = (e) => { if (e.code === 'PrintScreen') down(e); };
@@ -74,7 +88,8 @@ export default function Keyboard({ isMac, full, report }) {
   const allDone = !!report && codes.length > 0 && done >= codes.length;
   useEffect(() => {
     if (!allDone || reported.current) { setCountdown(null); return undefined; }
-    const finish = () => { reported.current = true; report('pass', `All ${codes.length} keys work${padUsed ? ' (number pad included)' : ''}`, { advance: true }); };
+    const missing = full ? PARTS.filter(([k]) => !has[k]).map(([, n]) => n.toLowerCase()) : [];
+    const finish = () => { reported.current = true; report('pass', `All ${codes.length} keys work${padUsed ? ' (number pad included)' : ''}${missing.length ? ` · no ${missing.join(', no ')}` : ''}`, { advance: true }); };
     if (!padPossible) { finish(); return undefined; }
     let n = 5;
     setCountdown(n);
@@ -91,9 +106,20 @@ export default function Keyboard({ isMac, full, report }) {
   return (
     <div className="tool">
       <div className="tool-top">
-        <span>{full ? 'UK FULL-SIZE LAYOUT' : 'UK LAYOUT · Fn can’t be detected, click it once you’ve tried it' + (isMac ? '' : ' · Number pad: test it if it has one (turn Num Lock on)')}</span>
+        <span>{full ? 'UK LAYOUT' : 'UK LAYOUT · Fn can’t be detected, click it once you’ve tried it' + (isMac ? '' : ' · Number pad: test it if it has one (turn Num Lock on)')}</span>
         <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{done}/{codes.length}</span>
       </div>
+      {full && (
+        <div className="kb-parts" role="group" aria-label="What this keyboard has">
+          <span>This keyboard has:</span>
+          {PARTS.map(([k, n]) => (
+            <button key={k} type="button" className={'kb-part' + (has[k] ? ' on' : '')} aria-pressed={has[k]} onClick={() => setHas((h) => ({ ...h, [k]: !h[k] }))}>
+              {has[k] ? '✓' : '✕'} {n}
+            </button>
+          ))}
+          <span className="kb-parts-note">Smaller keyboard? Switch off what it doesn’t have.</span>
+        </div>
+      )}
       {countdown != null && countdown > 0 && <div className="hint" style={{ marginBottom: 12 }}>✓ Every key works. Passing in {countdown}… Has a number pad? Press one of its keys now to test it too.</div>}
       <div style={{ overflowX: 'auto' }}>
         <div className={"kb-blocks" + (full ? " kb-full" : "")} style={{ minWidth: full ? 860 : blocks.length > 1 ? 900 : 760, gap: full ? 12 : 16 }}>

@@ -164,7 +164,10 @@ export default function App() {
     active: screen === 'start' && !splash && kind !== 'machine', // the laptop app only tests itself
     onController: (gp) => { setDevice('controller'); setNotice(`${padName(gp.id)} detected: controller test started`); start(); },
     onMidi: (name) => { setDevice('midi'); setNotice(`${name || 'MIDI device'} detected: MIDI / DJ test started`); start(); },
-    onHeadphones: (name) => { setDevice('headphones'); setNotice(`${name} detected: Headphones picked`); }
+    onHeadphones: (name) => { setDevice('headphones'); setNotice(`${name} detected: Headphones picked`); },
+    onSpeakers: (name) => { setDevice('speakers'); setNotice(`${name.replace(/\s*\(.*\)\s*$/, '')} detected: Speakers picked`); },
+    onCamera: (name) => { setDevice('webcam'); setNotice(`${name.replace(/\s*\(.*\)\s*$/, '')} detected: camera test started`); start(); },
+    onPen: () => { setDevice('tablet'); setNotice('Pen detected: drawing tablet test started'); start(); }
   });
 
   // Controller unplugged during its test (or on its result page): back to the start screen,

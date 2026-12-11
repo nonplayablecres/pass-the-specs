@@ -28,8 +28,23 @@ export const DEVICE_TYPES = [
   { id: 'gpu', name: 'GPU', list: 'gpu', ready: true, icon: 'M2 7h20v10H2zM5 17v3M7 12a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0M15 10h4M15 14h4' },
   { id: 'drive', name: 'Drive', list: 'drive', ready: true, icon: 'M3 6h18v12H3zM7 14h.01M11 14h6M3 10h18' },
   // Phones and tablets: Hub only (needs the phone tools that ship with the Hub)
-  { id: 'phone', name: 'Phone / tablet', list: 'phone', ready: true, hubOnly: true, icon: 'M7 2h10v20H7zM11 18h2' }
+  { id: 'phone', name: 'Phone / tablet', list: 'phone', ready: true, hubOnly: true, icon: 'M7 2h10v20H7zM11 18h2' },
+  { id: 'speakers', name: 'Speakers', list: 'speakers', ready: true, hubOnly: true, icon: 'M6 3h12v18H6zM12 14a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM12 6.5h.01' },
+  { id: 'webcam', name: 'Webcam / capture', list: 'webcam', ready: true, hubOnly: true, icon: 'M12 3a6 6 0 110 12 6 6 0 010-12zM12 7a2 2 0 110 4 2 2 0 010-4zM8 21h8M12 15v6' },
+  { id: 'tablet', name: 'Drawing tablet', list: 'tablet', ready: true, hubOnly: true, icon: 'M3 5h18v14H3zM14 8l3 3-6 6H8v-3z' }
 ];
+
+// The Hub's start screen: similar things share one tile, so it stays uncluttered.
+// Plugging something in opens its own test; a tile with more than one kind asks which.
+export const HUB_GROUPS = [
+  { id: 'phone', name: 'Phone / tablet', sub: 'Android · iPhone · iPad', kinds: ['phone'], icon: 'M7 2h10v20H7zM11 18h2' },
+  { id: 'controller', name: 'Controller', sub: 'pads · wheels · sticks', kinds: ['controller'], icon: 'M7 9h10a4 4 0 014 4v1a3 3 0 01-5.5 1.6L14 14h-4l-1.5 1.6A3 3 0 013 14v-1a4 4 0 014-4zM8 12v3M6.5 13.5h3' },
+  { id: 'audio', name: 'Audio + DJ', sub: 'headphones · mics · speakers · DJ', kinds: ['headphones', 'microphone', 'speakers', 'midi'], icon: 'M4 14v-2a8 8 0 0116 0v2M4 14h3v6H4zM17 14h3v6h-3z' },
+  { id: 'screen', name: 'Screen + camera', sub: 'monitors · webcams · capture', kinds: ['monitor', 'webcam'], icon: 'M3 4h18v12H3zM12 16v4M8 20h8' },
+  { id: 'input', name: 'Keyboard + mouse', sub: 'and drawing tablets', kinds: ['keyboard', 'mouse', 'tablet'], icon: 'M2 8h20v9H2zM6 11h.01M10 11h.01M14 11h.01M18 11h.01M7 14h10' },
+  { id: 'parts', name: 'Drives + parts', sub: 'drives · cards · USB sticks · GPU', kinds: ['drive', 'gpu'], icon: 'M3 6h18v12H3zM7 14h.01M11 14h6M3 10h18' }
+];
+export const groupOf = (device) => HUB_GROUPS.find((g) => g.kinds.includes(device)) || null;
 
 const M = 'Main inspection';
 
@@ -83,7 +98,7 @@ export const CONSOLE_CHECKS = [
 ];
 
 export const CONTROLLER_CHECKS = [
-  { id: 'p2', section: M, title: 'Buttons + sticks', how: 'Plug the pad into this computer by USB. Leave the sticks still, then press every button.', tool: 'pad' },
+  { id: 'p2', section: M, title: 'Buttons + sticks', how: 'Plug it in by USB and press any button. Pads, wheels, fight sticks and flight sticks each get their own view. Anything that doesn’t work fully turns red.', tool: 'pad' },
   { id: 'p3', section: M, title: 'Charging', how: 'Charges over the cable and the light shows.', steps: ['Plug the pad into a USB port with its cable.', 'The light should glow or pulse (white on Xbox, orange on PlayStation).', 'Wiggle the cable gently: the light shouldn’t flicker or cut out.'] },
   { id: 'p4', section: M, title: 'Wireless pairing', how: 'Pairs to a console or this computer over Bluetooth.', steps: ['Unplug the cable.', 'Hold the pairing button (Xbox: small button on top · PlayStation: Create + PS) until the light flashes.', 'Pair it to a console or this computer’s Bluetooth. A button press should still register.'] },
   { id: 'p5', section: M, title: 'Headphone jack', how: 'Plug in headphones on a console. Sound comes through.', steps: ['Connect the pad to a console.', 'Plug headphones into the pad’s jack.', 'Game or menu sound should come through both ears, without crackle.'] }
@@ -123,6 +138,7 @@ export const DRIVE_CHECKS = [
   { id: 'd2', section: M, title: 'Sector check', how: 'Pick the drive and press Start. Reads it to find unreadable or slow areas. Read-only: nothing on the drive is changed.', tool: 'drive', step: 'scan' },
   { id: 'd1', section: M, title: 'Health check', how: 'The drive’s own health report: bad sectors, wear, hours and temperature.', tool: 'drive', step: 'health' },
   { id: 'd3', section: M, title: 'Read / write check', how: 'Press Start. Read and write speed compared with what this drive should do.', tool: 'drive', step: 'speed' },
+  { id: 'd4', section: M, title: 'Real capacity', how: 'USB sticks and memory cards only: catches fake ones that claim more space than they have. Wipes it, checks it, then formats it ready to sell. Drives skip this by themselves.', tool: 'drive', step: 'capacity' },
   { id: 'd5', section: M, title: 'Format', how: 'Optional: wipes the drive and formats it ready to sell. Not needed? Just press PASS.', tool: 'drive', step: 'format' }
 ];
 
@@ -163,7 +179,32 @@ export const PHONE_CHECKS = [
   { id: 'p11', section: P, title: 'Fingerprint + face', how: 'Add a fingerprint when the phone asks and unlock with it. Then face unlock, if it has it. The factory reset removes them.', tool: 'phone', step: 'unlock' }
 ];
 
+// Speakers (USB, Bluetooth or plugged into the PC's sound output)
+export const SPEAKER_CHECKS = [
+  { id: 'sp1', section: M, title: 'Left + right', how: 'Pick the speakers as the sound output. Left plays only from the left, right only from the right. One speaker? Both sounds come from it.', tool: 'speaker' },
+  { id: 'sp2', section: M, title: 'No rattle or crackle', how: 'Play the sweep with the volume turned up. No rattle, buzz or crackle anywhere from low to high.', tool: 'speaker' },
+  { id: 'sp3', section: M, title: 'Every input', how: 'Try each way in it has: Bluetooth, AUX cable, USB, optical. Sound comes through every one.', steps: ['Bluetooth: pair a phone and play something.', 'AUX / optical: plug into this PC or a phone.', 'The volume knob or buttons change the volume smoothly, with no crackle.'] },
+  { id: 'sp4', section: M, title: 'Condition + power', how: 'Grilles not dented, no loose parts. Power supply or charging cable included, and it holds charge if it has a battery.' }
+];
+
+// Webcams and capture cards (a capture card needs a games console or camera plugged into it)
+export const WEBCAM_CHECKS = [
+  { id: 'w1', section: M, title: 'Picture', how: 'Plug it in: the picture shows by itself. Several cameras? Pick it on the right. Capture card: plug a console or camera into its HDMI in first.', tool: 'camera' },
+  { id: 'w2', section: M, title: 'Focus + sharpness', how: 'Hold some small text about 30 cm away. It becomes sharp within a few seconds, with no blur, spots or dead lines across the picture.', steps: ['Hold a phone screen or a label with small text up to it.', 'The text should come into focus by itself (or with the focus ring, if it has one).', 'Look for dust spots, scratches or lines in the picture.'] },
+  { id: 'w3', section: M, title: 'Microphone', how: 'Its built-in mic is picked by itself. Talk: the meter moves and playback is clear. No mic, or a capture card? Just press PASS.', tool: 'mic' },
+  { id: 'w4', section: M, title: 'Clip, stand + cable', how: 'The clip or stand holds it steady, the light (if it has one) comes on, the cable isn’t frayed.' }
+];
+
+// Drawing tablets (Wacom, Huion, XP-Pen…): the pen draws on this computer's screen
+export const TABLET_CHECKS = [
+  { id: 'tb1', section: M, title: 'Pen + pressure', how: 'Draw in the box, pressing lightly then hard: the line gets thicker. Then cover every square, corners included.', tool: 'pen' },
+  { id: 'tb2', section: M, title: 'Pen buttons + eraser', how: 'Hold each button on the pen side while touching the box, and flip the pen to the eraser end if it has one. Each one ticks.', tool: 'pen' },
+  { id: 'tb3', section: M, title: 'Express keys + ring', how: 'Press every shortcut key on the tablet and turn the touch ring or dial, if it has them. Each should do something (zoom, undo, scroll).' },
+  { id: 'tb4', section: M, title: 'Nib, surface + cable', how: 'Spare nibs if any, the nib isn’t worn flat, no deep scratches on the drawing area, cable and pen holder included.' }
+];
+
 const LISTS = {
+  speakers: SPEAKER_CHECKS, webcam: WEBCAM_CHECKS, tablet: TABLET_CHECKS,
   console: CONSOLE_CHECKS, controller: CONTROLLER_CHECKS, monitor: MONITOR_CHECKS, headphones: HEADPHONE_CHECKS,
   microphone: MIC_CHECKS, keyboard: KEYBOARD_CHECKS, mouse: MOUSE_CHECKS, drive: DRIVE_CHECKS, gpu: GPU_CHECKS, midi: MIDI_CHECKS, phone: PHONE_CHECKS, computer: COMPUTER_CHECKS
 };

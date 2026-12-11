@@ -10,9 +10,21 @@ import { useEffect, useRef } from 'react';
 //     since laptops are tested with headphones too).
 const HEADSET = /headphone|headset|earphone|earbud|airpods|buds|wh-|wf-|bose|jabra|hyperx|arctis|kraken/i;
 
-export function usePlugDetect({ active, onController, onMidi, onHeadphones }) {
-  const cb = useRef({ onController, onMidi, onHeadphones });
-  cb.current = { onController, onMidi, onHeadphones };
+//   - Webcams / capture cards: a new camera opens the webcam test.
+//   - Speakers: a new sound output that isn't a headset picks the Speakers choice (doesn't start:
+//     a monitor with speakers adds one too).
+//   - Drawing tablets: the pen touching the screen opens the tablet test.
+export function usePlugDetect({ active, onController, onMidi, onHeadphones, onCamera = () => {}, onSpeakers = () => {}, onPen = () => {} }) {
+  const cb = useRef({ onController, onMidi, onHeadphones, onCamera, onSpeakers, onPen });
+  cb.current = { onController, onMidi, onHeadphones, onCamera, onSpeakers, onPen };
+
+  // Drawing tablet pens
+  useEffect(() => {
+    if (!active) return undefined;
+    const pen = (e) => { if (e.pointerType === 'pen') cb.current.onPen(); };
+    window.addEventListener('pointerdown', pen, true);
+    return () => window.removeEventListener('pointerdown', pen, true);
+  }, [active]);
 
   // Controllers
   useEffect(() => {
@@ -51,12 +63,18 @@ export function usePlugDetect({ active, onController, onMidi, onHeadphones }) {
     if (!active || !md || !md.enumerateDevices) return undefined;
     let known = null;
     const check = () => md.enumerateDevices().then((all) => {
-      const outs = all.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      const outs = all.filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      const cams = all.filter((d) => d.kind === 'videoinput' && d.deviceId);
+      // Before permission the list has no IDs; when they appear that's not something new being plugged in
+      if (all.some((d) => !d.deviceId)) { known = null; return; }
       if (known) {
-        const fresh = outs.find((d) => !known.has(d.deviceId) && HEADSET.test(d.label || ''));
-        if (fresh) cb.current.onHeadphones(fresh.label);
+        const fresh = outs.find((d) => !known.has(d.deviceId));
+        if (fresh && HEADSET.test(fresh.label || '')) cb.current.onHeadphones(fresh.label);
+        else if (fresh && !/hdmi|displayport|nvidia|amd high definition|intel.*display|monitor/i.test(fresh.label || '')) cb.current.onSpeakers(fresh.label || 'Speakers');
+        const cam = cams.find((d) => !known.has(d.deviceId));
+        if (cam) cb.current.onCamera(cam.label || 'Camera');
       }
-      known = new Set(outs.map((d) => d.deviceId));
+      known = new Set([...outs, ...cams].map((d) => d.deviceId));
     }).catch(() => {});
     check();
     md.addEventListener('devicechange', check);

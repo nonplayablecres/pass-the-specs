@@ -4,12 +4,12 @@ import { KIND_NAME, driveKind, driveModel, expectedSpeed, isFlash, judgeHealth, 
 
 // One drive test shared by the drive checks (sectors, health, speed, format),
 // so the drive is picked once and every result stays when moving between checks.
-let state = { loading: false, error: '', drives: null, picked: null, scan: null, speed: null, fmt: null, running: '', progress: null };
+let state = { loading: false, error: '', drives: null, picked: null, scan: null, speed: null, fmt: null, cap: null, running: '', progress: null };
 const subs = new Set();
 let autoModel = '';
 const setState = (patch) => { state = { ...state, ...patch }; subs.forEach((f) => f()); };
 const useDriveState = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state);
-export function resetDriveTest() { autoModel = ''; state = { loading: false, error: '', drives: null, picked: null, scan: null, speed: null, fmt: null, running: '', progress: null }; }
+export function resetDriveTest() { autoModel = ''; state = { loading: false, error: '', drives: null, picked: null, scan: null, speed: null, fmt: null, cap: null, running: '', progress: null }; }
 
 async function loadDrives() {
   setState({ loading: true, error: '' });
@@ -201,6 +201,60 @@ function Speed({ d, report }) {
   );
 }
 
+// Real capacity (sticks + cards): catches fakes. Wipes the card, so only after a confirm;
+// it's formatted again afterwards. Shown as the same kind of square map as the sector check.
+function Capacity({ d, report }) {
+  const s = useDriveState();
+  const res = s.cap && s.cap.number === d.number ? s.cap : null;
+  const busy = s.running === 'cap';
+  const [confirm, setConfirm] = useState(false);
+  const flash = isFlash(d);
+  useEffect(() => { if (!flash) report('na', 'Only needed for USB sticks and memory cards'); }, [d.number]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!flash) return <div className="drive-panel"><span>Only needed for USB sticks and memory cards: {KIND_NAME[driveKind(d)]}s can’t be faked this way. Skipped by itself.</span></div>;
+  const run = async () => {
+    setConfirm(false);
+    setState({ running: 'cap', progress: null, cap: null });
+    const out = await bridge.driveCapacity({ number: d.number, sizeBytes: d.sizeBytes });
+    setState({ running: '', progress: null, cap: { ...out, number: d.number } });
+    if (out.ok) { report(out.fake ? 'fail' : 'pass', out.fake ? `Fake: says ${sizeLabel(out.size)}, only about ${sizeLabel(out.real)} really works` : `Holds its full ${sizeLabel(out.size)}`); loadDrives(); }
+  };
+  const p = busy ? s.progress : null;
+  const map = res && res.ok ? (res.fake ? 'g'.repeat(Math.round((res.real / res.size) * 64)).padEnd(64, 'b') : 'g'.repeat(64)) : p && p.done != null ? 'g'.repeat(Math.floor(p.done * 64)).padEnd(64, '.') : null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {!confirm ? (
+        <div className="tool-row">
+          <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm(true)}>{busy ? 'Checking…' : res ? '↻ CHECK AGAIN' : '▶ CHECK REAL CAPACITY'}</button>
+          <span className="muted" style={{ fontSize: 14, marginLeft: 8 }}>Writes markers from start to end and reads them back, to catch fake cards. About a minute. Wipes it, then formats it ready to sell.</span>
+        </div>
+      ) : (
+        <div className="warn">
+          <b>WIPE THIS {KIND_NAME[driveKind(d)].toUpperCase()}?</b>
+          <span>Everything on <b>{d.model}</b> ({sizeLabel(d.sizeBytes)}) will be deleted. It’s formatted again afterwards.</span>
+          <div className="tool-row" style={{ marginTop: 8 }}>
+            <button type="button" className="btn primary" onClick={run}>YES, WIPE + CHECK</button>
+            <button type="button" className="btn" onClick={() => setConfirm(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {(busy || res) && (
+        <div className={'drive-panel ' + (busy ? '' : !res.ok ? 'fail' : res.fake ? 'fail' : 'pass')}>
+          {res && !res.ok ? <><span className="bad">{res.error}</span><Details text={res.details} /></> : (
+            <>
+              {map && <SectorMap map={map} columns={32} legend={[['g', 'Holds data'], ['b', 'Lost (fake space)'], ['.', 'Not checked yet']]} />}
+              {busy && <span className="muted">{!p ? 'Preparing the card…' : p.phase === 'read' ? 'Reading the markers back…' : p.phase === 'format' ? 'Formatting…' : 'Writing markers…'}</span>}
+              {res && res.ok && (res.fake
+                ? <span className="bad">✕ Fake: says {sizeLabel(res.size)}, only about {sizeLabel(res.real)} really holds data</span>
+                : <span>✓ Holds its full {sizeLabel(res.size)}</span>)}
+              {res && res.ok && <span className="muted">{res.formatted ? `Formatted as ${res.formatted}, ready to use.` : 'Couldn’t format it afterwards: use the Format step.'}</span>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Format: only when the tester presses it and confirms
 function Format({ d, report }) {
   const s = useDriveState();
@@ -297,6 +351,7 @@ export default function Drive({ step, report: reportStep, model, setModel }) {
         : <Scan d={d} report={report} />)}
       {d && step === 'speed' && !(shell && older(shell, '0.1.18')) && <Speed d={d} report={report} />}
       {d && step === 'format' && !(shell && older(shell, '0.1.18')) && <Format d={d} report={report} />}
+      {d && step === 'capacity' && <Capacity d={d} report={report} />}
       {!d && candidates.length > 0 && <span className="muted">Pick the drive above.</span>}
     </div>
   );

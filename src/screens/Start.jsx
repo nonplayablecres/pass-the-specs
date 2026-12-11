@@ -1,4 +1,4 @@
-import { DEVICE_TYPES, checksFor } from '../data/checklists.js';
+import { DEVICE_TYPES, HUB_GROUPS, checksFor, groupOf } from '../data/checklists.js';
 import { SETTINGS, isIMac, macColoursFor, parseListing } from '../lib/autoChecks.js';
 import Battery from '../components/Battery.jsx';
 import CheckIcon from '../components/CheckIcon.jsx';
@@ -17,7 +17,10 @@ const MODEL_HINT = {
   microphone: 'e.g. Blue Yeti',
   keyboard: 'e.g. Logitech G915',
   mouse: 'e.g. Logitech G502',
-  controller: 'e.g. DualSense'
+  controller: 'e.g. DualSense',
+  speakers: 'e.g. JBL Flip 6',
+  webcam: 'e.g. Logitech C920 or Elgato HD60 S',
+  tablet: 'e.g. Wacom Intuos S'
 };
 
 export default function Start({ phoneTabs = null, dropped = [], onDiscard = () => {}, phoneRows = [], phones = [], phone = null, phoneError = '', resume = null, onResume, onFresh, history = [], kind = 'both', machineLabel = '', page = 'start', onPage = () => {}, link, copy, colour, setColour, scan, detectedType, title, specDiff, device, setDevice, model, setModel, listing, setListing, boxId, setBoxId, counts, onStart, autoRows = [], version, update, onRescan, onReload }) {
@@ -72,7 +75,7 @@ export default function Start({ phoneTabs = null, dropped = [], onDiscard = () =
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="eyebrow">{kind === 'hub' ? 'Hub · main PC' : kind === 'machine' ? 'This machine · detected automatically' : 'Ready'}</span>
           <h1 className="title-xl">{kind === 'hub' ? 'Plug it in' : kind === 'machine' ? (machineLabel || (scan.loading ? 'Scanning…' : 'This machine')) : 'New test'}</h1>
-          {kind === 'hub' && <p className="start-sub">Controllers and MIDI open their test by themselves. Anything else: pick it.</p>}
+          {kind === 'hub' && <p className="start-sub">Most things open their test when plugged in. Drives and the rest: pick it.</p>}
         </div>
 
         {isComputer && (
@@ -93,9 +96,36 @@ export default function Start({ phoneTabs = null, dropped = [], onDiscard = () =
           </div>
         )}
 
-        {kind !== 'machine' && (
-        <div className={'types' + (kind === 'hub' ? ' hub' : '')} role="group" aria-label="Device type">
-          {DEVICE_TYPES.filter((t) => t.ready && (kind === 'hub' ? t.list !== 'computer' : !t.hubOnly)).sort((a, b) => (kind === 'hub' ? (b.id === 'phone') - (a.id === 'phone') : 0)).map((t) => (
+        {kind === 'hub' && (() => {
+          const group = groupOf(device);
+          return (
+            <>
+              <div className="types hub groups" role="group" aria-label="What you're testing">
+                {HUB_GROUPS.map((g) => (
+                  <button key={g.id} type="button" className="type" aria-pressed={!!group && group.id === g.id}
+                    onClick={() => setDevice(g.kinds.includes(device) ? device : g.kinds[0])}>
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d={g.icon} /></svg>
+                    <span className="type-name">{g.name}</span>
+                    <small className="type-sub">{g.sub}</small>
+                  </button>
+                ))}
+              </div>
+              {group && group.kinds.length > 1 && (
+                <div className="which" role="group" aria-label="Which one">
+                  <span className="which-label">WHICH ONE?</span>
+                  <div className="which-row">
+                    {group.kinds.map((k) => { const t = DEVICE_TYPES.find((d) => d.id === k); return (
+                      <button key={k} type="button" className={'which-chip' + (device === k ? ' on' : '')} aria-pressed={device === k} onClick={() => setDevice(k)}>{t ? t.name : k}</button>
+                    ); })}
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
+        {kind === 'both' && (
+        <div className="types" role="group" aria-label="Device type">
+          {DEVICE_TYPES.filter((t) => t.ready && !t.hubOnly).map((t) => (
             <button key={t.id} type="button" className="type" aria-pressed={device === t.id}
               disabled={!t.ready || (t.list === 'computer' && detectedType && t.id !== detectedType)}
               title={t.list === 'computer' && detectedType && t.id !== detectedType ? `This machine is a ${detectedType}` : undefined}
