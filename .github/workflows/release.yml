@@ -71,13 +71,12 @@ jobs:
           Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile pt.zip
           Expand-Archive pt.zip -DestinationPath vendor/phone -Force
       # ...and libimobiledevice for iPhones over USB (from MSYS2, which the Windows runner has).
-      # If this ever fails, the release still goes out: iPhones then link by QR code only.
+      # Must not fail quietly: in v0.3.2–0.3.4 the package had moved and the hub went out without them.
       - name: Fetch iPhone tools for the hub
-        continue-on-error: true
         shell: pwsh
         run: |
           $out = (Join-Path $PWD 'vendor/iphone') -replace '\\','/'
-          $env:MSYSTEM = 'MINGW64'; $env:CHERE_INVOKING = '1'
+          $env:MSYSTEM = 'UCRT64'; $env:CHERE_INVOKING = '1'
           C:\msys64\usr\bin\bash.exe -lc "bash scripts/fetch-iphone-tools.sh '$(C:\msys64\usr\bin\cygpath.exe -u $out)'"
           if (!(Test-Path vendor/iphone/ideviceinfo.exe)) { throw 'iPhone tools missing' }
       # Two apps from the same code: the Hub (main PC) and Pass the Specs (laptops / desktops)

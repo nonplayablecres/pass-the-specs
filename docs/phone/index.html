@@ -74,7 +74,19 @@
   .grid div.on { background: var(--red); }
   .fbtn { border: 0; border-radius: 6px; min-height: 36px; font-weight: 800; }
   .float { position: fixed; z-index: 4; padding: 8px 12px; background: rgba(0,0,0,0.65); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
-  video { width: 100%; height: 100%; object-fit: cover; background: #000; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 16px; }
+  .shot { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shot span { position: absolute; left: 6px; bottom: 6px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.7); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 1px; }
+  .shot.dark span { background: rgba(227,18,28,0.9); }
+  .big-shot { position: fixed; inset: 0; z-index: 9; background: #000; display: flex; align-items: center; justify-content: center; }
+  .big-shot img { max-width: 100%; max-height: 100%; }
+  .big-shot b { position: fixed; top: 16px; left: 16px; color: #fff; font-size: 13px; letter-spacing: 1px; }
+  .flash-row { margin: 4px 16px 0; }
+  .sum { display: flex; flex-direction: column; gap: 0; padding: 0 16px; }
+  .sum div { display: flex; align-items: center; gap: 10px; min-height: 36px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .sum div span:last-child { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
   .lenses { position: fixed; top: 16px; left: 16px; right: 96px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 4; }
   .lens { padding: 8px 10px; font-size: 12px; font-weight: 800; letter-spacing: 1px; background: rgba(0,0,0,0.55); color: var(--text2); }
   .lens.done { background: rgba(22,163,74,0.9); color: #fff; }
@@ -88,7 +100,12 @@
   .tone small { display: block; font-size: 12px; color: var(--muted); }
   .tone .bar { flex: 0 0 96px; height: 8px; background: #26262b; margin-left: auto; }
   .tone .bar div { height: 100%; background: var(--amber); width: 0; }
+  .tone { transition: background 200ms ease; padding: 0 8px; margin: 0 -8px; border-radius: 6px; }
+  .tone.playing { background: rgba(245,158,11,0.08); }
+  .tone.pass { background: rgba(34,197,94,0.10); }
+  .tone.pass b { color: var(--green-t); }
   .tone.pass .bar div { background: var(--green-t); width: 100%; }
+  .mark.miss { border-color: var(--amber); }
   .pad { position: relative; width: 240px; height: 240px; margin: 8px auto; border-radius: 50%; background: var(--panel); border: 3px solid var(--line2); }
   .pad i { position: absolute; width: 24px; height: 24px; border-radius: 50%; background: var(--line2); }
   .pad i.done { background: var(--green-t); }
@@ -159,10 +176,16 @@
     try { S = localStorage.getItem('pts-phone-id') || ''; } catch (e) { /* private mode */ }
     if (!/^iphone-[a-z0-9]{8,40}$/.test(S)) { S = 'iphone-' + Math.random().toString(36).slice(2, 10).padEnd(8, '0'); try { localStorage.setItem('pts-phone-id', S); } catch (e) { /* fine */ } }
   }
-  const STEPS = ['buttons', 'display', 'camera', 'vibration', 'light', 'speakers', 'mic', 'frequency', 'movement', 'call', 'unlock'];
+  const IPAD = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // iPads with a Home button are the 4:3 ones (except the 12.9" Pro, which can be either)
+  const IPAD_HOME = IPAD && (() => { const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height); return Math.abs(h / w - 4 / 3) < 0.02 && w !== 1024 ? true : Math.abs(h / w - 4 / 3) < 0.02 ? null : false; })();
+  // iPads: no vibration motor, no proximity sensor, no phone calls. Android tablets without a SIM slot: no calls.
+  let STEPS = ['buttons', 'display', 'camera', 'vibration', 'light', 'speakers', 'mic', 'frequency', 'movement', 'call', 'unlock'].filter((st) => !(IPAD && ['vibration', 'light', 'call'].includes(st)));
+  const shapeSteps = () => { const f = (details && details.features) || {}; if (f.telephony === false) STEPS = STEPS.filter((st) => st !== 'call'); };
   const NAMES = { buttons: 'Buttons', display: 'Display', camera: 'Camera', vibration: 'Vibration', light: 'Light + proximity', speakers: 'Speakers', mic: 'Microphone', frequency: 'Frequency', movement: 'Movement', call: 'Call', unlock: IOS ? 'Face ID / Touch ID' : 'Fingerprint + face' };
   const app = document.getElementById('app');
   let details = null;
+  const freqHeard = {}; // frequency step: tones already heard (kept if the screen is drawn again)
   let step = null;
   let busy = false;      // after PASS / FAIL / SKIP, until the PC moves us on
   let cleanup = [];      // stops cameras, sounds and listeners when the step changes
@@ -209,7 +232,7 @@
     const t = { '320x568x2': 'iPhone SE (1st gen)', '375x667x2': 'iPhone SE / 8', '414x736x3': 'iPhone 8 Plus', '375x812x3': 'iPhone X / XS / 11 Pro / 12 mini / 13 mini', '414x896x2': 'iPhone XR / 11', '414x896x3': 'iPhone XS Max / 11 Pro Max', '390x844x3': 'iPhone 12 / 13 / 14 / 16e', '428x926x3': 'iPhone 12 Pro Max / 13 Pro Max / 14 Plus', '393x852x3': 'iPhone 14 Pro / 15 / 15 Pro / 16', '430x932x3': 'iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus', '402x874x3': 'iPhone 16 Pro / 17 / 17 Pro', '440x956x3': 'iPhone 16 Pro Max / 17 Pro Max', '420x912x3': 'iPhone Air' };
     const ios = (navigator.userAgent.match(/OS (\d+)_(\d+)/) || []).slice(1).join('.');
     const name = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : (t[`${w}x${hgt}x${r}`] || 'iPhone');
-    return { brand: 'Apple', name, model: name, guess: name.includes('/'), ios, storage: '', imei: '', battery: null, features: { face: !/SE|8/.test(name), fingerprint: /SE|8/.test(name) } };
+    return { brand: 'Apple', name, model: name, guess: name.includes('/'), ios, storage: '', imei: '', battery: null, tablet: IPAD, features: IPAD ? { telephony: false } : { face: !/SE|8/.test(name), fingerprint: /SE|8/.test(name) } };
   }
 
   // One sound engine for the whole test, started by the first tap (iPhones only allow sound after a tap)
@@ -218,7 +241,8 @@
   ['touchend', 'click'].forEach((t) => document.addEventListener(t, () => ctxNow(), { passive: true }));
   let motionOk = !(IOS && window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function');
   const askMotion = () => { if (motionOk) return Promise.resolve(true); return DeviceMotionEvent.requestPermission().then((r) => { motionOk = r === 'granted'; if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); return motionOk; }).catch(() => false); };
-  const answer = (status, detail) => { if (busy) return; busy = true; document.querySelectorAll('.b-pass,.b-fail,.skip').forEach((b) => { b.disabled = true; }); send({ type: 'answer', step, status, detail: detail || '' }); };
+  const answers = {}; // step -> pass | fail | skip, for the summary at the end
+  const answer = (status, detail) => { if (busy) return; busy = true; answers[step] = status; document.querySelectorAll('.b-pass,.b-fail,.skip').forEach((b) => { b.disabled = true; }); send({ type: 'answer', step, status, detail: detail || '' }); };
   const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
   const later = (fn, ms) => { const t = setTimeout(fn, ms); cleanup.push(() => clearTimeout(t)); };
   const stopAll = () => { cleanup.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); cleanup = []; try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* fine */ } };
@@ -329,7 +353,7 @@
       cleanup.push(stop);
       const run = async () => {
         stop();
-        const got = [];
+        const got = []; const shots = []; let flash = null;
         try {
           // Ask once so the cameras' names show up
           const first = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -357,10 +381,16 @@
             const bright = sum / (px.length / 400) / 3;
             const dataUrl = c.toDataURL('image/jpeg', 0.75);
             send({ type: 'photo', lens: names[i], dataUrl, dark: bright < 12 });
-            // The flash, on the main back camera
+            shots.push({ lens: names[i], dataUrl, dark: bright < 12 });
+            // The flash, on the main back camera. iPhone Safari can't switch the torch on from a
+            // web page, so there it's a quick check by hand instead of a silent fail.
             if (i === 0 && backs.length) {
               const track = stream.getVideoTracks()[0];
-              try { await track.applyConstraints({ advanced: [{ torch: true }] }); await new Promise((r) => setTimeout(r, 900)); await track.applyConstraints({ advanced: [{ torch: false }] }); send({ type: 'live', step, data: { flash: true } }); } catch (e) { send({ type: 'live', step, data: { flash: false } }); }
+              const caps = track.getCapabilities ? track.getCapabilities() : {};
+              if (caps && caps.torch) {
+                try { await track.applyConstraints({ advanced: [{ torch: true }] }); await new Promise((r) => setTimeout(r, 900)); await track.applyConstraints({ advanced: [{ torch: false }] }); flash = true; } catch (e) { flash = false; }
+              }
+              send({ type: 'live', step, data: { flash } });
             }
           } catch (e) { send({ type: 'live', step, data: { lensError: names[i] } }); }
           stop();
@@ -369,7 +399,23 @@
         }
         got.push('FLASH');
         chips();
-        ready();
+        stop();
+        review(shots, flash);
+      };
+      // All taken: the photos side by side so the quality is easy to judge. Tap one to see it full size.
+      const review = (shots, flash) => {
+        const flashText = flash === true ? 'Flash worked by itself' : IOS ? 'Flash: swipe down Control Centre, tap the torch' : 'Flash: check by hand (torch in quick settings)';
+        render(top() + head('Check the photos', 'Every lens took one. Tap a photo to see it full size: look for blur, spots, cracks or a dark lens.') +
+          `<div class="body"><div class="shots">${shots.map((p, i) => `<button class="shot${p.dark ? ' dark' : ''}" data-shot="${i}"><img src="${p.dataUrl}" alt="${p.lens} photo"><span>${p.lens}${p.dark ? ' · DARK' : ''}</span></button>`).join('')}</div>
+          <div class="rows flash-row">${row('flash', 'Flash', flashText.replace(/^Flash(: )?/, ''), flash === true ? 'pass' : flash === false ? 'fail' : 'now')}</div></div>` +
+          bar({ again: '↻ TAKE AGAIN', note: 'Photos clear? PASS · blurry, dark or marked? FAIL' }));
+        app.querySelectorAll('[data-shot]').forEach((b) => b.addEventListener('click', () => {
+          const p = shots[+b.dataset.shot];
+          const big = h(`<div class="big-shot"><b>${p.lens} · tap to close</b><img src="${p.dataUrl}" alt="${p.lens} photo"></div>`);
+          big.addEventListener('click', () => big.remove()); document.body.appendChild(big);
+        }));
+        app.querySelector('[data-again]').addEventListener('click', () => SCREENS.camera());
+        if (shots.length && shots.every((p) => !p.dark)) ready();
       };
       app.querySelector('[data-again]').addEventListener('click', run);
       later(run, 1000);
@@ -400,25 +446,47 @@
     },
 
     speakers() {
-      render(top() + head('Listen', 'Plays through the bottom speaker by itself. The earpiece is checked in the call step.') + `<div class="body"><div class="big-icon"><svg width="160" height="128" viewBox="0 0 24 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l5-4v14l-5-4H3z" fill="#f4f4f5" stroke="#f4f4f5"/><path d="M15 7a4 4 0 010 6M18 4a8 8 0 010 12" stroke="#22c55e"/></svg></div><div class="rows">${row('spk', 'Bottom speaker', 'playing in a moment', 'now')}</div></div>` + bar({ again: '↻ PLAY AGAIN', note: 'Clear, no crackle? PASS' }));
+      render(top() + head('Listen', IPAD ? 'Plays through the speakers by itself. Listen for crackle or a dead side.' : 'Plays through the bottom speaker by itself. The earpiece is checked in the call step.') + `<div class="body"><div class="big-icon"><svg width="160" height="128" viewBox="0 0 24 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l5-4v14l-5-4H3z" fill="#f4f4f5" stroke="#f4f4f5"/><path d="M15 7a4 4 0 010 6M18 4a8 8 0 010 12" stroke="#22c55e"/></svg></div><div class="rows">${row('spk', IPAD ? 'Speakers' : 'Bottom speaker', 'playing in a moment', 'now')}</div></div>` + bar({ again: '↻ PLAY AGAIN', note: 'Clear, no crackle? PASS' }));
+      const again = app.querySelector('[data-again]');
+      let busy = false;
       const run = async () => {
-        const c = ctxNow();
-        if (!c || c.state !== 'running') { setRow('spk', 'now', 'tap ↻ PLAY AGAIN to start the sound'); return; }
-        setRow('spk', 'now', 'playing…');
-        const heard = await toneAndListen([1000, 1600], 900);
-        setRow('spk', heard ? 'pass' : 'now', heard ? 'heard by the mic' : 'didn’t hear it: listen yourself');
-        send({ type: 'live', step, data: { heard } });
-        if (heard) autoPass('heard by the mic');
+        if (busy) return; // one at a time: extra taps while it plays do nothing
+        busy = true; again.disabled = true;
+        try {
+          const c = ctxNow();
+          if (c && c.state !== 'running') { try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 800))]); } catch (e) { /* tap below */ } }
+          if (!c || c.state !== 'running') { setRow('spk', 'now', 'tap ↻ PLAY AGAIN to start the sound'); return; }
+          setRow('spk', 'now', 'playing…');
+          if (IOS) {
+            // iPhone / iPad: Safari turns the speaker down while the mic is open, which made the sound
+            // late and quiet. So it just plays, loud and straight away, and the tester listens.
+            soundOut();
+            await chime(c);
+            setRow('spk', 'pass', 'played: clear, no crackle? PASS');
+            send({ type: 'live', step, data: { played: true } });
+          } else {
+            const heard = await toneAndListen([1000, 1600], 900);
+            setRow('spk', heard ? 'pass' : 'now', heard ? 'heard by the mic' : 'didn’t hear it: listen yourself');
+            send({ type: 'live', step, data: { heard } });
+            if (heard) autoPass('heard by the mic');
+          }
+        } finally { busy = false; again.disabled = false; }
       };
-      app.querySelector('[data-again]').addEventListener('click', run);
-      later(run, 1000);
+      again.addEventListener('click', run);
+      later(run, 600);
     },
 
     mic() {
       render(top() + head('Listen', 'It says “Microphone test, one, two, three”, records it, then plays it back.') + `<div class="body"><div class="meter" data-meter>${'<span style="height:8px"></span>'.repeat(16)}</div><div class="rows">${row('rec', 'Recording', 'in a moment', 'now')}</div></div>` + bar({ again: '↻ SAY IT AGAIN', note: 'Playback clear? PASS' }));
+      let busy = false;
       const run = async () => {
-        let stream;
-        try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { setRow('rec', 'fail', 'microphone blocked'); return; }
+        if (busy) return;
+        busy = true; const again = app.querySelector('[data-again]'); if (again) again.disabled = true;
+        try { await record(); } finally { busy = false; if (again) again.disabled = false; }
+      };
+      const record = async () => {
+        let stream; soundAuto();
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); } catch (e) { setRow('rec', 'fail', 'microphone blocked'); return; }
         cleanup.push(() => stream.getTracks().forEach((t) => t.stop()));
         const ctx = ctxNow(); if (!ctx) { setRow('rec', 'fail', 'no sound on this browser'); return; }
         const an = ctx.createAnalyser(); an.fftSize = 512; const srcNode = ctx.createMediaStreamSource(stream); srcNode.connect(an); cleanup.push(() => srcNode.disconnect());
@@ -440,7 +508,15 @@
         send({ type: 'live', step, data: { level: peak } });
         const blob = new Blob(parts, { type: rec.mimeType });
         let len = 3;
-        try { const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); len = buf.duration; const out = ctx.createBufferSource(); out.buffer = buf; out.connect(ctx.destination); out.start(); } catch (e) { new Audio(URL.createObjectURL(blob)).play().catch(() => {}); }
+        soundOut(); // mic closed: back to the full-volume speaker
+        try {
+          const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); len = buf.duration;
+          // Bring a quiet recording up to a clear level (up to 12x), with a limiter so loud ones don't crackle
+          let top = 0; for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 4) top = Math.max(top, Math.abs(d[i])); }
+          const g = ctx.createGain(); g.gain.value = top > 0 ? Math.min(12, 0.9 / top) : 1;
+          const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.ratio.value = 20;
+          const out = ctx.createBufferSource(); out.buffer = buf; out.connect(g).connect(lim).connect(ctx.destination); out.start();
+        } catch (e) { const a = new Audio(URL.createObjectURL(blob)); a.volume = 1; a.play().catch(() => {}); }
         if (ok) later(() => autoPass('heard the test phrase'), Math.round(len * 1000) + 300); // after the playback, so it can be heard
       };
       app.querySelector('[data-again]').addEventListener('click', run);
@@ -449,22 +525,38 @@
 
     frequency() {
       const tones = [['LOW', 100], ['MEDIUM', 1000], ['HIGH', 8000], ['SUPER HIGH', 15000]];
-      render(top() + head('Frequency', 'Four tones play by themselves, low to very high. The phone listens for each one.') + `<div class="body">${tones.map(([n, f]) => `<div class="tone" data-tone="${f}"><span class="mark"></span><span><b>${n}</b><small>${f >= 1000 ? f / 1000 + ' kHz' : f + ' Hz'}</small></span><span class="bar"><div></div></span></div>`).join('')}</div>` + bar({ again: '↻ PLAY TONES AGAIN', note: 'All heard? PASS · keep the room quiet' }));
+      // Tones already heard stay green, even if the screen is drawn again; PLAY AGAIN only replays the missed ones
+      const got = freqHeard;
+      render(top() + head('Frequency', 'Four tones play by themselves, low to very high. The phone listens for each one.') + `<div class="body">${tones.map(([n, f]) => `<div class="tone${got[f] ? ' pass' : ''}" data-tone="${f}"><span class="mark${got[f] ? ' pass' : ''}"></span><span><b>${n}</b><small>${f >= 1000 ? f / 1000 + ' kHz' : f + ' Hz'}${got[f] ? ' · heard' : ''}</small></span><span class="bar"><div></div></span></div>`).join('')}</div>` + bar({ again: '↻ PLAY TONES AGAIN', note: 'All heard? PASS · keep the room quiet' }));
+      const again = app.querySelector('[data-again]');
+      const sm = (f, txt) => { const el = app.querySelector(`[data-tone="${f}"] small`); if (el) el.textContent = (f >= 1000 ? f / 1000 + ' kHz' : f + ' Hz') + (txt ? ' · ' + txt : ''); };
+      let busy = false;
       const run = async () => {
+        if (busy) return;
         const c = ctxNow();
-        if (!c || c.state !== 'running') { app.querySelector('.hint').textContent = 'Tap ↻ PLAY TONES AGAIN to start the sound'; return; }
-        const heard = [];
-        for (const [, f] of tones) {
-          const el = app.querySelector(`[data-tone="${f}"]`);
-          el.className = 'tone'; el.querySelector('.mark').className = 'mark now';
-          const ok = await toneAndListen([f], 1100);
-          el.classList.toggle('pass', ok); el.querySelector('.mark').className = 'mark ' + (ok ? 'pass' : '');
-          if (ok) heard.push(f);
-        }
-        send({ type: 'live', step, data: { heard: heard.length, of: tones.length } });
-        if (heard.length === tones.length) autoPass(`all ${tones.length} tones heard`); else if (heard.length >= 3) ready();
+        if (c && c.state !== 'running') { try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 800))]); } catch (e) { /* tap below */ } }
+        if (!c || c.state !== 'running') { const hint = app.querySelector('.answer .hint'); if (hint) hint.textContent = 'Tap ↻ PLAY TONES AGAIN to start the sound'; return; }
+        busy = true; again.disabled = true;
+        try {
+          let todo = tones.map(([, f]) => f).filter((f) => !got[f]);
+          if (!todo.length) { tones.forEach(([, f]) => { delete got[f]; }); SCREENS.frequency(); return; } // all heard + tapped again: start over
+          await toneAndListen(todo, 1100, (f, phase, ok, part) => {
+            const el = app.querySelector(`[data-tone="${f}"]`); if (!el) return;
+            const fill = el.querySelector('.bar div');
+            if (phase === 'start') { el.classList.add('playing'); el.querySelector('.mark').className = 'mark now'; sm(f, 'playing…'); fill.style.width = '0%'; }
+            else if (phase === 'tick') fill.style.width = Math.round(part * 100) + '%';
+            else {
+              el.classList.remove('playing');
+              if (ok) { got[f] = true; el.classList.add('pass'); el.querySelector('.mark').className = 'mark pass'; sm(f, 'heard'); fill.style.width = ''; }
+              else { el.querySelector('.mark').className = 'mark miss'; sm(f, 'not heard'); fill.style.width = '0%'; }
+            }
+          });
+        } finally { busy = false; if (again.isConnected) again.disabled = false; }
+        const n = tones.filter(([, f]) => got[f]).length;
+        send({ type: 'live', step, data: { heard: n, of: tones.length } });
+        if (n === tones.length) autoPass(`all ${tones.length} tones heard`); else if (n >= 3) ready();
       };
-      app.querySelector('[data-again]').addEventListener('click', run);
+      again.addEventListener('click', run);
       later(run, 1000);
     },
 
@@ -498,7 +590,7 @@
 
     call() {
       const d = details || {};
-      render(top() + head('Make a call', 'Tap CALL 123, listen through the earpiece, then hang up. While it rings, cover the top of the screen: it should go black.') + `<div class="body"><div class="rows">${row('sim', 'SIM', d.sim || 'none found', d.sim ? 'pass' : '')}${row('conn', 'Call connects', '', '')}</div></div>` + bar({ start: '📞 CALL 123', note: 'Heard it clearly? PASS · no SIM? SKIP' }));
+      render(top() + head('Make a call', 'Tap CALL 123, listen through the earpiece, then hang up. While it rings, cover the top of the screen: it should go black.') + `<div class="body"><div class="rows">${row('sim', 'SIM', d.sim || 'none found', d.sim ? 'pass' : '')}${row('conn', 'Call connects', '', '')}${row('prox', 'Proximity', 'cover the top while it rings', '')}</div></div>` + bar({ start: '📞 CALL 123', note: 'Heard it clearly? PASS · no SIM? SKIP' }));
       app.querySelector('[data-start]').addEventListener('click', () => send({ type: 'call' }));
     },
 
@@ -515,7 +607,9 @@
     Object.assign(SCREENS, {
       buttons() {
         render(top() + head('Press each button', 'Watch the screen as you press each one.') +
-          `<div class="body">${trows([['volup', 'Volume up', 'bar goes up'], ['voldown', 'Volume down', 'bar goes down'], ['side', 'Side button', 'screen off + on', true], ['ring', 'Ring switch / Action', 'it buzzes']], 'Tap the ones Safari can’t see')}</div>` + bar({ note: 'All ticked? PASS lights up · one doesn’t work? FAIL' }));
+          `<div class="body">${trows(IPAD
+            ? [['volup', 'Volume up', 'bar goes up'], ['voldown', 'Volume down', 'bar goes down'], ['side', 'Top button', 'screen off + on', true], ...(IPAD_HOME === false ? [] : [['home', IPAD_HOME ? 'Home button' : 'Home button (if it has one)', 'goes to the Home Screen']])]
+            : [['volup', 'Volume up', 'bar goes up'], ['voldown', 'Volume down', 'bar goes down'], ['side', 'Side button', 'screen off + on', true], ['ring', 'Ring switch / Action', 'it buzzes']], 'Tap the ones Safari can’t see')}</div>` + bar({ note: 'All ticked? PASS lights up · one doesn’t work? FAIL' }));
         // The side button turns the screen off: the page notices it going away and coming back
         let away = 0;
         const vis = () => { if (document.hidden) away = Date.now(); else if (away && Date.now() - away < 60000) tick('side'); };
@@ -526,10 +620,11 @@
         render(top() + head('Did it buzz?', 'Flip the ring / silent switch, or press and hold the Action button. It buzzes each time.') + `<div class="body"><div class="big-icon"><svg width="160" height="160" viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v18H8z"/><path d="M4 8v8M20 8v8" stroke="#f59e0b"/><path d="M1.5 10.5v3M22.5 10.5v3" stroke="#f59e0b"/></svg></div></div>` + bar({ note: 'Felt it? PASS · nothing? FAIL' }));
       },
       light() {
-        render(top() + head('Cover the top', 'With Auto-Brightness on, cup your hand over the top of the screen: it dims, then comes back.') + `<div class="body">${trows([['dim', 'Dims under your hand'], ['back', 'Comes back after']], 'Tap each one as it works')}<span class="hint" style="text-align:left">Auto-Brightness: Settings › Accessibility › Display &amp; Text Size. Proximity is checked in the call.</span></div>` + bar({ note: 'Dimmed and came back? PASS' }));
+        // A bright white panel makes the dimming easy to see (it's slow and gentle on an iPhone)
+        render(top() + head('Light sensor', 'Hold your hand over the top of the screen for about 5 seconds: the white panel slowly dims. Take it away: it brightens again.') + `<div class="body"><div style="height:120px;border-radius:8px;background:#fff;margin-bottom:16px"></div>${trows([['dim', 'Dims under your hand'], ['back', 'Brightens after']], 'Tap each one as it works')}<span class="hint" style="text-align:left">Nothing happens? Check Auto-Brightness is on: Settings › Accessibility › Display &amp; Text Size, at the bottom. ${IPAD ? '' : 'Proximity is checked in the call.'}</span></div>` + bar({ note: 'Dimmed and came back? PASS' }));
       },
       call() {
-        render(top() + head('Make a call', 'Tap CALL 123 and listen through the earpiece. While it rings, cover the top: the screen goes black. Then come back to Safari.') + `<div class="body"><a class="start" href="tel:123" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:40px;font-size:16px;margin-bottom:8px">CALL 123</a>${trows([['made', 'Call made', 'left and came back', true], ['ear', 'Clear through the earpiece'], ['prox', 'Screen goes black when covered']], 'Tap each one as it works')}</div>` + bar({ note: 'Heard it clearly? PASS · no SIM? Skip' }));
+        render(top() + head('Call + proximity', 'Tap CALL 123 and hold the iPhone to your ear: listen through the earpiece, and the screen should go black against your ear. Take it away: it lights up again. Hang up and come back to Safari.') + `<div class="body"><a class="start" href="tel:123" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:40px;font-size:16px;margin-bottom:8px">CALL 123</a>${trows([['made', 'Call made', 'left and came back', true], ['ear', 'Clear through the earpiece'], ['prox', 'Proximity: screen black at your ear, back on away from it']], 'Tap each one after the call')}<span class="hint" style="text-align:left">This is the only way to test proximity on an iPhone: Safari can’t read the sensor. It only works during a call.</span></div>` + bar({ note: 'Heard it clearly? PASS · no SIM? Skip' }));
         let away = 0;
         const vis = () => { if (document.hidden) away = Date.now(); else if (away && Date.now() - away > 3000) tick('made'); };
         document.addEventListener('visibilitychange', vis);
@@ -545,10 +640,20 @@
     });
   }
 
+  function summary() {
+    const fails = STEPS.filter((st) => answers[st] === 'fail');
+    // Steps answered on the hub instead of here aren't known to this page: they say so
+    const unknown = STEPS.filter((st) => !answers[st]);
+    const stamp = fails.length ? `<div class="stamp" style="border-color:var(--red);color:var(--red)">FAILED</div>` : unknown.length ? `<div class="stamp" style="border-color:var(--text);color:var(--text)">DONE</div>` : `<div class="stamp">PASSED</div>`;
+    const line = fails.length ? `${fails.length} thing${fails.length > 1 ? 's' : ''} failed.` : unknown.length ? 'All steps done. Some were answered on the hub.' : 'Everything passed.';
+    const label = (a) => (a === 'pass' ? ['PASS', 'var(--green-t)'] : a === 'fail' ? ['FAIL', 'var(--red)'] : a === 'skip' ? ['SKIPPED', 'var(--muted)'] : ['ON THE HUB', 'var(--muted)']);
+    const list = STEPS.map((st) => { const a = answers[st]; const [t, c] = label(a); return `<div><span class="mark ${a === 'pass' ? 'pass' : a === 'fail' ? 'fail' : ''}"></span><span>${NAMES[st]}</span><span style="color:${c}">${t}</span></div>`; }).join('');
+    return `<div class="centre" style="flex:0 0 auto;padding-bottom:8px">${stamp}<span class="sub"><b style="color:var(--text)">${line}</b><br>Now go back to the hub PC: the full result is there to grade it and save the report.</span></div><div class="body"><span class="eyebrow">This phone’s answers</span><div class="sum">${list}</div>`;
+  }
   function done() {
     if (IOS) {
       render(`<div class="top"><div class="top-row"><span class="brand">☑ PASS THE SPECS</span></div></div>
-        <div class="centre" style="flex:0 0 auto"><div class="stamp">DONE</div><span class="sub">All steps answered. Finish up on the PC.</span></div>
+        ${summary()}</div>
         <div class="body"><span class="eyebrow" style="color:var(--amber)">Before it’s sold</span><div class="rows">
         ${trows([['find', 'Find My off', (details && details.findMy === false) ? 'checked over USB' : 'Settings › your name'], ['acc', 'Signed out of Apple Account', 'Settings › your name'], ['mdm', 'No company profile', 'VPN &amp; Device Mgmt'], ['reset', 'Erase All Content and Settings', 'last']], 'Tap each one when done')}</div></div>
         <div class="answer"><span class="hint">You can close Safari now.</span></div>`);
@@ -557,7 +662,7 @@
       return;
     }
     render(`<div class="top"><div class="top-row"><span class="brand">☑ PASS THE SPECS</span></div></div>
-      <div class="centre" style="flex:0 0 auto"><div class="stamp">DONE</div><span class="sub">All steps answered. Finish up on the PC.</span></div>
+      ${summary()}</div>
       <div class="body"><span class="eyebrow" style="color:var(--amber)">Before it’s sold</span><div class="rows">
       ${row('acc', 'Customer’s account signed out', 'the PC checks')}${row('find', 'Google lock (FRP) off', 'the PC checks')}${row('dev', 'USB debugging off', 'button below')}${row('reset', 'Factory reset', 'last, after the label')}</div></div>
       <div class="answer"><button class="start" data-dev>TURN OFF USB DEBUGGING</button><span class="hint">Do this last: the PC loses the phone straight after</span></div>`);
@@ -581,8 +686,31 @@
   const unlockSpeech = () => { try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) { /* fine */ } };
 
   // ---------- Sound in, sound out (speakers + frequency) ----------
-  async function toneAndListen(freqs, ms) {
-    let stream;
+  // Safari 17+: tell iOS this is plain playback, so it uses the loud speaker, not the quieter call mode
+  function soundOut() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older iOS */ } }
+  // ...and back to normal before anything records, or Safari won't open the mic
+  function soundAuto() { try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* older iOS */ } }
+  // A clear, pleasant test sound: three rising notes, then a low-to-high sweep (shows a rattle or dead range)
+  function chime(c) {
+    return new Promise((done) => {
+      const t = c.currentTime + 0.05; const out = c.createGain(); out.gain.value = 0.9; out.connect(c.destination);
+      [523, 659, 784].forEach((f, i) => {
+        const o = c.createOscillator(); const g = c.createGain(); o.type = 'triangle'; o.frequency.value = f;
+        const s0 = t + i * 0.35; g.gain.setValueAtTime(0, s0); g.gain.linearRampToValueAtTime(1, s0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, s0 + 0.5);
+        o.connect(g).connect(out); o.start(s0); o.stop(s0 + 0.55);
+      });
+      const o = c.createOscillator(); const g = c.createGain(); const s1 = t + 1.2;
+      o.frequency.setValueAtTime(150, s1); o.frequency.exponentialRampToValueAtTime(6000, s1 + 2.2);
+      g.gain.setValueAtTime(0, s1); g.gain.linearRampToValueAtTime(0.6, s1 + 0.1); g.gain.setValueAtTime(0.6, s1 + 2.0); g.gain.linearRampToValueAtTime(0, s1 + 2.2);
+      o.connect(g).connect(out); o.start(s1); o.stop(s1 + 2.25);
+      setTimeout(done, 3600);
+    });
+  }
+
+  // Plays each tone in turn and listens for it with one microphone (opened once: opening it again
+  // for every tone made iPhones switch the sound over each time). onTone(f, 'start' | 'tick' | 'end', heard, part)
+  async function toneAndListen(freqs, ms, onTone = () => {}) {
+    let stream; soundAuto();
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { return false; }
     const ctx = ctxNow();
     if (!ctx) { stream.getTracks().forEach((t) => t.stop()); return false; }
@@ -591,17 +719,20 @@
     const data = new Float32Array(an.frequencyBinCount);
     const bin = (f) => Math.round(f / (ctx.sampleRate / an.fftSize));
     const level = (f) => { an.getFloatFrequencyData(data); let m = -200; for (let b = bin(f) - 2; b <= bin(f) + 2; b++) m = Math.max(m, data[b] || -200); return m; };
-    await new Promise((r) => setTimeout(r, 250));
-    const base = freqs.map(level);
+    await new Promise((r) => setTimeout(r, 300));
     let heard = 0;
     for (let i = 0; i < freqs.length; i++) {
-      const osc = ctx.createOscillator(); const g = ctx.createGain(); g.gain.value = 0.5;
+      const base = level(freqs[i]);
+      onTone(freqs[i], 'start');
+      const osc = ctx.createOscillator(); const g = ctx.createGain(); g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.03);
       osc.frequency.value = freqs[i]; osc.connect(g).connect(ctx.destination); osc.start();
       let best = -200; const t0 = performance.now();
-      while (performance.now() - t0 < ms) { await new Promise((r) => setTimeout(r, 60)); best = Math.max(best, level(freqs[i])); }
-      osc.stop();
-      if (best - base[i] > 18) heard += 1;
-      await new Promise((r) => setTimeout(r, 120));
+      while (performance.now() - t0 < ms) { await new Promise((r) => setTimeout(r, 60)); best = Math.max(best, level(freqs[i])); onTone(freqs[i], 'tick', false, Math.min(1, (performance.now() - t0) / ms)); }
+      g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.03); osc.stop(ctx.currentTime + 0.05);
+      const ok = best - base > 18;
+      if (ok) heard += 1;
+      onTone(freqs[i], 'end', ok);
+      await new Promise((r) => setTimeout(r, 200));
     }
     srcNode.disconnect();
     stream.getTracks().forEach((t) => t.stop());
@@ -630,12 +761,13 @@
     heard = false;
   }
   function onHub(m) {
-    if (m.type === 'hello') { heard = true; details = m.details; show(m.step || null); }
+    if (m.type === 'hello') { heard = true; details = m.details; shapeSteps(); show(m.step || null); }
     else if (m.type === 'unknown') app.innerHTML = '<div class="wait-screen">Plug the phone into the hub PC.</div>';
     else if (m.type === 'goto') { if (m.step !== step || busy) show(m.step); }
     else if (m.type === 'key') { keys.add(m.key); onKey(); }
     else if (m.type === 'details') { details = m.details; }
-    else if (m.type === 'lux' && step === 'light') { setRow('light', m.changed ? 'pass' : 'now', m.lux == null ? 'the PC checks it' : `${m.lux} lux${m.changed ? ' · changed ✓' : ''}`); if (m.changed) autoPass(`light level changed (${m.lux} lux)`); }
+    else if (m.type === 'prox' && step === 'call') { if (m.near) setRow('prox', 'pass', 'went black when covered'); }
+    else if (m.type === 'lux' && step === 'light') { setRow('light', m.changed ? 'pass' : 'now', m.lux == null ? 'no reading: does the screen dim under your hand?' : `${m.lux} lux · ${m.changed ? 'covered + uncovered ✓' : m.dipped ? 'covered ✓ · now take your hand away' : 'cover the top'}`); if (m.changed) autoPass(`light level changed (${m.lux} lux)`); }
     else if (m.type === 'callState' && step === 'call') { setRow('conn', m.state === 'connected' ? 'pass' : m.state === 'ringing' ? 'now' : '', m.state === 'connected' ? 'connected' : m.state === 'ringing' ? 'ringing…' : ''); if (m.state === 'connected') ready(); }
     else if (m.type === 'fp' && step === 'unlock') { if (m.count > 0) { setRow('fp', 'pass', `${m.count} finger added`); autoPass('fingerprint added'); } }
   }
@@ -665,7 +797,12 @@
     }).catch(() => { app.innerHTML = '<div class="wait-screen">This browser is too old. Update iOS and try again.</div>'; });
   }
   // Stay awake while testing
-  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  // Keep the screen on for the whole test. The phone drops this whenever the page is hidden
+  // (the call, the side button), so ask again each time it comes back.
+  const awake = () => { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(() => {}); };
+  awake();
+  document.addEventListener('visibilitychange', awake);
+  ['touchend', 'click'].forEach((t) => document.addEventListener(t, awake, { once: true, passive: true }));
 })();
 </script>
 </body>

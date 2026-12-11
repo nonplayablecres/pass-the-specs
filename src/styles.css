@@ -1164,3 +1164,9 @@ button.badge.on { background: var(--red); }
 .stat { display: flex; flex-direction: column; gap: 2px; }
 .stat small { font-size: 11px; line-height: 16px; font-weight: 800; letter-spacing: 2px; color: #71717a; }
 .stat b { font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 28px; color: var(--text); }
+/* Before-sale rows: the how-to sits under each item, not pushed to the far edge */
+.sale-panel { border-radius: 10px; border-left-width: 3px; max-width: 760px; }
+.sale-row { flex-wrap: wrap; row-gap: 2px; padding: 8px 0; min-height: 0; }
+.sale-row .name { flex: 1 1 0; min-width: 0; }
+.sale-row .sub { flex: 1 0 100%; padding-left: 32px; text-align: left; }
+.sale-tick { background: none; border: 0; border-bottom: 1px solid #26262b; color: inherit; text-align: left; cursor: pointer; }

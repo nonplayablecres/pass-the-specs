@@ -46,6 +46,18 @@ function adb(args, { serial, timeout = 15000, binary = false } = {}) {
     });
   });
 }
+// The first value of each recent event for sensors whose name matches, oldest first. The dump
+// lists sensors as a header line ("... Proximity Sensor ... last 10 events") then one event per line.
+function sensorEvents(dump, name) {
+  const vals = []; let on = false;
+  for (const line of String(dump).split('\n')) {
+    if (/last \d+ events|events:\s*$/i.test(line)) { on = name.test(line); continue; }
+    if (!on) continue;
+    const m = line.match(/^\s*\d+\s*\(.*?\)\s*(-?[\d.]+)/) || line.match(/^\s*\d+\)?\s+.*?\b(?:wall|ts)=[^)]*\)\s*(-?[\d.]+)/);
+    if (m) vals.push(Number(m[1])); else if (line.trim() && !/^\s*\d/.test(line)) on = false;
+  }
+  return vals;
+}
 const sh = (serial, cmd, timeout) => adb(['shell', cmd], { serial, timeout }).then((r) => (r.ok ? String(r.out).trim() : ''));
 
 // ---- Reading the phone ----------------------------------------------------------
@@ -421,11 +433,28 @@ function startPhones({ resultsDir, emit, relaySend = () => Promise.resolve(false
         return r.ok && r.out.length > 1000 ? { ok: true, dataUrl: 'data:image/png;base64,' + r.out.toString('base64') } : { ok: false };
       }
       case 'lux': {
-        const out = await sh(serial, 'dumpsys display', 8000);
+        // The light sensor only reports while something is using it, so Auto-Brightness is switched on
+        // for this step (and put back as it was afterwards: see 'luxDone')
+        if (p.brightMode == null) {
+          p.brightMode = (await sh(serial, 'settings get system screen_brightness_mode', 4000)) || '';
+          if (p.brightMode === '0') await sh(serial, 'settings put system screen_brightness_mode 1', 4000);
+        }
+        const out = await sh(serial, 'dumpsys display', 6000);
         const m = out.match(/mAmbientLux=([\d.]+)/) || out.match(/mLastObservedLux=([\d.]+)/) || out.match(/ambient lux[^\d]*([\d.]+)/i);
-        const prox = await sh(serial, 'dumpsys sensorservice', 8000);
-        const pm = prox.match(/proximity[\s\S]{0,400}?last \d+ events[\s\S]{0,200}?(\d+\.\d+)/i);
-        return { ok: true, lux: m ? Math.round(Number(m[1])) : null, proximity: pm ? Number(pm[1]) : null };
+        let lux = m ? Number(m[1]) : null;
+        if (lux == null) { const ev = sensorEvents(await sh(serial, 'dumpsys sensorservice', 6000), /light|als\b|ambient/i); if (ev.length) lux = ev[ev.length - 1]; }
+        return { ok: true, lux: lux == null ? null : Math.round(lux) };
+      }
+      case 'luxDone': {
+        if (p.brightMode === '0') await sh(serial, 'settings put system screen_brightness_mode 0', 4000);
+        p.brightMode = null; return { ok: true };
+      }
+      case 'prox': {
+        // Only reports during a call (the phone turns it on to blank the screen against your ear)
+        const ev = sensorEvents(await sh(serial, 'dumpsys sensorservice', 6000), /proximity|prox\b/i);
+        if (!ev.length) return { ok: true, near: null };
+        const far = Math.max(...ev);
+        return { ok: true, near: ev.some((v) => v < far), now: ev[ev.length - 1] < far ? 'covered' : 'clear' };
       }
       case 'call': await sh(serial, 'am start -a android.intent.action.CALL -d tel:123'); return { ok: true };
       case 'callState': {

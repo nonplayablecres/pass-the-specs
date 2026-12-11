@@ -28,7 +28,7 @@ import Gpu from '../tools/Gpu.jsx';
 import Midi from '../tools/Midi.jsx';
 import Drain from '../tools/Drain.jsx';
 import PhoneStep from '../tools/PhoneStep.jsx';
-import { IOS_PHONE } from '../data/checklists.js';
+import { IOS_PHONE, IPAD } from '../data/checklists.js';
 
 function Tool({ check, isMac, info, report, model, setModel, phone, onBack, progress }) {
   switch (check.tool) {
@@ -66,7 +66,8 @@ function Tool({ check, isMac, info, report, model, setModel, phone, onBack, prog
 // items: the checks that need a person. Anything not applicable was already
 // detected and skipped, so the only answers are Pass or Fail.
 export default function Runner({ items: rawItems, results, setResult, setNote, onFinish, isMac, info, startAt, model, setModel, phone, phoneBar = null }) {
-  const items = phone && phone.kind === 'ios' ? rawItems.map((c) => (IOS_PHONE[c.id] ? { ...c, ...IOS_PHONE[c.id] } : c)) : rawItems;
+  const ipad = !!(phone && phone.details && (phone.details.tablet || /\biPad/i.test(phone.details.name || '')));
+  const items = phone && phone.kind === 'ios' ? rawItems.map((c) => (ipad && IPAD[c.id] ? { ...c, ...IPAD[c.id] } : IOS_PHONE[c.id] ? { ...c, ...IOS_PHONE[c.id] } : c)) : rawItems;
   const firstOpen = items.findIndex((c) => !results[c.id]);
   const jump = startAt ? items.findIndex((c) => c.id === startAt) : -1;
   const [idx, setIdx] = useState(jump !== -1 ? jump : firstOpen === -1 ? items.length : firstOpen);

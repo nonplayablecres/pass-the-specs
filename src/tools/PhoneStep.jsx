@@ -47,22 +47,36 @@ export default function PhoneStep({ check, phone, report, onBack = () => {}, pro
   useEffect(() => {
     if (!serial) return undefined;
     let t = null;
+    let stop = false;
     if (step === 'light') {
-      luxRange.current = { min: null, max: null };
-      t = setInterval(async () => {
+      luxRange.current = { min: null, max: null, dipped: false };
+      // One reading at a time (a slow phone could pile them up), about every 700 ms
+      const poll = async () => {
+        if (stop) return;
         const r = await bridge.phoneAction(serial, 'lux');
-        if (!r || r.lux == null) return;
-        const g = luxRange.current;
-        g.min = g.min == null ? r.lux : Math.min(g.min, r.lux);
-        g.max = g.max == null ? r.lux : Math.max(g.max, r.lux);
-        const changed = g.max > 20 && g.min < g.max * 0.4;
-        setLux({ now: r.lux, changed });
-        bridge.phoneAction(serial, 'tell', { type: 'lux', lux: r.lux, changed });
-      }, 1000);
+        if (stop) return;
+        if (r && r.lux != null) {
+          const g = luxRange.current;
+          g.max = g.max == null ? r.lux : Math.max(g.max, r.lux);
+          g.min = g.min == null ? r.lux : Math.min(g.min, r.lux);
+          // Covered = it fell to under half of the brightest reading (works in a dim shop too)
+          if (g.max >= 4 && r.lux <= g.max * 0.5) g.dipped = true;
+          const changed = g.dipped && r.lux > g.min * 1.5 + 1;
+          setLux({ now: r.lux, changed, dipped: g.dipped });
+          bridge.phoneAction(serial, 'tell', { type: 'lux', lux: r.lux, changed, dipped: g.dipped });
+        } else { setLux((l) => l || { none: true }); bridge.phoneAction(serial, 'tell', { type: 'lux', lux: null }); }
+        t = setTimeout(poll, 700);
+      };
+      poll();
+      return () => { stop = true; clearTimeout(t); bridge.phoneAction(serial, 'luxDone'); };
     } else if (step === 'call') {
       t = setInterval(async () => {
         const r = await bridge.phoneAction(serial, 'callState');
         if (r && r.state) { setCall(r.state); bridge.phoneAction(serial, 'tell', { type: 'callState', state: r.state }); }
+        if (r && r.state && r.state !== 'idle') {
+          const pr = await bridge.phoneAction(serial, 'prox');
+          if (pr && pr.near != null) { setLive((l) => ({ ...l, prox: pr.near || l.prox })); bridge.phoneAction(serial, 'tell', { type: 'prox', near: pr.near, now: pr.now }); }
+        }
       }, 1500);
     } else if (step === 'unlock') {
       t = setInterval(async () => {
@@ -70,7 +84,7 @@ export default function PhoneStep({ check, phone, report, onBack = () => {}, pro
         if (r && r.count != null) { setLive((l) => ({ ...l, fingers: r.count })); bridge.phoneAction(serial, 'tell', { type: 'fp', count: r.count }); }
       }, 2000);
     }
-    return () => clearInterval(t);
+    return () => { stop = true; clearInterval(t); };
   }, [serial, step]);
 
   // A picture of the phone's screen, refreshed every few seconds
@@ -92,12 +106,14 @@ export default function PhoneStep({ check, phone, report, onBack = () => {}, pro
   if (step === 'buttons') ['volup', 'voldown', 'power'].forEach((k) => readings.push([KEY_NAMES[k], keys.includes(k) ? 'works' : 'press it', keys.includes(k) ? 'pass' : 'todo']));
   if (step === 'display') readings.push(['Touch grid', live.touch ? `${live.touch}/${live.total} squares` : 'on the phone', live.touch ? 'pass' : 'todo']);
   if (step === 'camera') { photos.forEach((p) => readings.push([p.lens, p.dark ? 'very dark photo' : 'photo taken', p.dark ? 'warn' : 'pass'])); if (live.flash != null) readings.push(['Flash', live.flash ? 'fired' : 'couldn’t control it', live.flash ? 'pass' : 'warn']); }
-  if (step === 'light') readings.push(['Light sensor', lux ? `${lux.now} lux${lux.changed ? ' · changed ✓' : ''}` : 'reading…', lux && lux.changed ? 'pass' : 'now']);
+  if (step === 'light') readings.push(['Light sensor', !lux ? 'reading…' : lux.none ? 'no reading: check it dims by eye' : `${lux.now} lux · ${lux.changed ? 'covered + uncovered ✓' : lux.dipped ? 'covered ✓ · now take your hand away' : 'cover the top'}`, lux && lux.changed ? 'pass' : 'now']);
   if (step === 'speakers' && live.heard != null) readings.push(['Bottom speaker', live.heard ? 'heard by the mic' : 'not heard', live.heard ? 'pass' : 'warn']);
+  if (step === 'speakers' && live.played) readings.push(['Speakers', 'played: listen for crackle', 'now']);
   if (step === 'mic' && live.level != null) readings.push(['Microphone', live.level > 6 ? 'picked up sound' : 'silent', live.level > 6 ? 'pass' : 'warn']);
   if (step === 'frequency' && live.heard != null) readings.push(['Tones heard', `${live.heard} of ${live.of}`, live.heard >= 3 ? 'pass' : 'warn']);
   if (step === 'movement' && live.tilt) readings.push(['Tilt, gyro, compass', 'all working', 'pass']);
   if (step === 'call') readings.push(['Call', call === 'connected' ? 'connected' : call === 'ringing' ? 'ringing…' : 'tap CALL 123 on the phone', call === 'connected' ? 'pass' : call === 'ringing' ? 'now' : 'todo']);
+  if (step === 'call' && live.prox != null) readings.push(['Proximity', live.prox ? 'covered: screen went black ✓' : 'cover the top while it rings', live.prox ? 'pass' : 'now']);
   if (step === 'unlock') readings.push(['Fingerprints added', live.fingers ? String(live.fingers) : 'none yet', live.fingers ? 'pass' : 'todo']);
 
   return (

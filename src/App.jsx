@@ -87,7 +87,10 @@ export default function App() {
   screenRef.current = screen;
   const dev = DEVICE_TYPES.find((d) => d.id === device);
   const isComputer = dev && dev.list === 'computer';
-  const checks = checksFor(device);
+  // Tablets: an iPad has no vibration motor, proximity sensor or phone calls; a phone or
+  // tablet with no SIM slot can't make calls. Those steps are left out, not failed.
+  const [phoneShape, setPhoneShape] = useState({ tablet: false, noCalls: false });
+  const checks = checksFor(device).filter((c) => !(device === 'phone' && ((phoneShape.tablet && ['p04', 'p05', 'p10'].includes(c.id)) || (phoneShape.noCalls && c.id === 'p10'))));
   const expected = useMemo(() => parseListing(listing), [listing]);
   const auto = useMemo(() => (isComputer ? evaluate(device, scan.info, expected) : {}), [isComputer, device, scan.info, expected]);
 
@@ -209,6 +212,12 @@ export default function App() {
     return () => { a(); b(); };
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const phoneDetails = phoneSel && phoneSel.details;
+  useEffect(() => {
+    const d = phoneDetails || {};
+    const tablet = !!d.tablet || /\biPad/i.test(d.name || '') || /\biPad/i.test(d.model || '');
+    const noCalls = tablet || (d.features && d.features.telephony === false);
+    setPhoneShape((was) => (was.tablet === tablet && was.noCalls === !!noCalls ? was : { tablet, noCalls: !!noCalls }));
+  }, [phoneDetails]);
   // The CeX listing is looked up from the phone's name and storage
   useEffect(() => {
     if (device === 'phone' && phoneDetails && screenRef.current === 'start') setModel(phoneDetails.guess ? '' : [phoneDetails.name, phoneDetails.storage].filter(Boolean).join(' '));
@@ -320,7 +329,7 @@ export default function App() {
     return bridge.onLink(setLink);
   }, [kind]);
   const testId = startedAt ? `${(isComputer && scan.info && scan.info.serial) || (device === 'phone' && phoneSerial) || device}-${startedAt}` : null;
-  const machineTitle = isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : (model.trim() || (dev ? dev.name : ''));
+  const machineTitle = isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : (model.trim() || (device === 'phone' && phoneDetails && phoneDetails.name) || (dev ? dev.name : ''));
   const tester = (() => { try { return localStorage.getItem('pts-tester') || ''; } catch { return ''; } })();
   const answered = manualItems.filter((c) => manual[c.id] && manual[c.id].status).length;
   // Laptop app: the hub sees how far along this machine is. A heartbeat every 10 s keeps it
@@ -377,7 +386,7 @@ export default function App() {
 
   const deviceLabel = screen === 'start' ? null
     : isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device))
-    : model.trim() ? model.trim() : dev ? dev.name : null;
+    : model.trim() ? model.trim() : device === 'phone' && phoneDetails && phoneDetails.name ? phoneDetails.name : dev ? dev.name : null;
 
   const headerRight = screen === 'start' ? null : (
     <>

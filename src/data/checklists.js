@@ -154,12 +154,12 @@ export const PHONE_CHECKS = [
   { id: 'p02', section: P, title: 'Display', how: 'Tap through the six colours looking for dots, lines or marks, then drag over every square of the touch grid.', tool: 'phone', step: 'display' },
   { id: 'p03', section: P, title: 'Camera', how: 'Hold it at something detailed. It photographs with every lens and fires the flash by itself. Check the photos.', tool: 'phone', step: 'camera' },
   { id: 'p04', section: P, title: 'Vibration', how: 'Hold the phone: it buzzes three times by itself.', tool: 'phone', step: 'vibration' },
-  { id: 'p05', section: P, title: 'Light + proximity', how: 'Cover the top of the screen with your hand, then take it away. The light level is read here.', tool: 'phone', step: 'light' },
+  { id: 'p05', section: P, title: 'Light sensor', how: 'Cover the top of the screen with your hand, then take it away. The light level is read here (Auto-Brightness is switched on for this step and put back after).', tool: 'phone', step: 'light' },
   { id: 'p06', section: P, title: 'Speakers', how: 'Plays through the bottom speaker by itself and checks the phone heard it. Listen for crackle.', tool: 'phone', step: 'speakers' },
   { id: 'p07', section: P, title: 'Microphone', how: 'Records three seconds and plays it back. Say a few words while it records.', tool: 'phone', step: 'mic' },
   { id: 'p08', section: P, title: 'Frequency', how: 'Four tones play by themselves, low to very high, and the phone listens for each one.', tool: 'phone', step: 'frequency' },
   { id: 'p09', section: P, title: 'Movement', how: 'Tilt to roll the ball into each corner, then turn round once for the compass.', tool: 'phone', step: 'movement' },
-  { id: 'p10', section: P, title: 'Call', how: 'Tap CALL 123 on the phone, listen through the earpiece, cover the top while it rings (the screen should go black), then hang up.', tool: 'phone', step: 'call' },
+  { id: 'p10', section: P, title: 'Call + proximity', how: 'Tap CALL 123 on the phone, listen through the earpiece, cover the top while it rings (the screen should go black: the proximity reading shows here), then hang up.', tool: 'phone', step: 'call' },
   { id: 'p11', section: P, title: 'Fingerprint + face', how: 'Add a fingerprint when the phone asks and unlock with it. Then face unlock, if it has it. The factory reset removes them.', tool: 'phone', step: 'unlock' }
 ];
 
@@ -173,9 +173,15 @@ const LISTS = {
 export const IOS_PHONE = {
   p01: { how: 'Volume up, volume down, the side button and the ring switch / Action button. Watch the screen for each one, then PASS or FAIL.' },
   p04: { how: 'Flip the ring / silent switch, or hold the Action button: it buzzes each time.' },
-  p05: { how: 'With Auto-Brightness on, cup a hand over the top of the screen: it dims, then comes back. Proximity is checked in the call.' },
-  p10: { how: 'Tap CALL 123 on the iPhone, listen through the earpiece, cover the top while it rings (the screen should go black), then hang up and go back to Safari.' },
+  p05: { title: 'Light sensor', how: 'Hold a hand over the top of the screen for about 5 seconds: it slowly dims, then brightens when you take it away (needs Auto-Brightness on). Proximity is checked in the call.' },
+  p10: { title: 'Call + proximity', how: 'Tap CALL 123 on the iPhone and hold it to your ear: clear through the earpiece, and the screen goes black at your ear and lights up away from it. That’s the only way to test proximity on an iPhone. Hang up and go back to Safari.' },
   p11: { title: 'Face ID / Touch ID', how: 'Settings › Face ID (or Touch ID) & Passcode › set it up, lock the phone and unlock with it. “Face ID not available” means FAIL. Erasing the phone removes it.' }
+};
+
+// iPad wording: no ring switch, a top button, and a Home button on the older ones
+export const IPAD = {
+  p01: { how: 'Volume up, volume down, the top button and the Home button if it has one. Watch the screen for each one, then PASS or FAIL.' },
+  p11: { title: 'Face ID / Touch ID', how: 'Settings › Face ID (or Touch ID) & Passcode › set it up, lock the iPad and unlock with it. Touch ID is in the top button or the Home button.' }
 };
 
 export function checksFor(deviceType) {
