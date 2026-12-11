@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('pts', {
   driveStop: () => ipcRenderer.invoke('pts:drive-stop'),
   driveFormat: (opts) => ipcRenderer.invoke('pts:drive-format', opts),
   driveCapacity: (opts) => ipcRenderer.invoke('pts:drive-capacity', opts),
+  hubBench: () => ipcRenderer.invoke('pts:hub-bench'),
+  benchOnline: (opts) => ipcRenderer.invoke('pts:bench-online', opts),
   onDriveProgress: (fn) => {
     const handler = (_e, p) => fn(p);
     ipcRenderer.on('pts:drive-progress', handler);

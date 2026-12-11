@@ -245,7 +245,8 @@ async function batteryNow(checksDir) {
     const yes = (k) => new RegExp('"' + k + '"\\s=\\sYes').test(top);
     if (!out.trim()) return { ok: true, present: false };
     // Current draw is stored as an unsigned 64-bit number, so negatives come out huge
-    const rawAmps = (top.match(/"(?:InstantAmperage|Amperage)"\s=\s(\d+)/) || [])[1];
+    // (newer macOS writes it as a plain negative number instead)
+    const rawAmps = (top.match(/"(?:InstantAmperage|Amperage)"\s=\s(-?\d+)/) || [])[1];
     let amps = null;
     if (rawAmps) { let b = BigInt(rawAmps); if (b > 0x7fffffffffffffffn) b -= 1n << 64n; amps = Number(b); }
     // On Apple silicon CurrentCapacity / MaxCapacity are percentages; the mAh values are the AppleRaw ones.

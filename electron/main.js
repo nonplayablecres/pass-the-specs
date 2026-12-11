@@ -2,7 +2,7 @@
 // It opens a window, runs the system scan, and keeps the app up to date.
 // The screens themselves live in /src (React) and are built into /dist.
 
-const { app, BrowserWindow, ipcMain, session, clipboard, shell, Menu, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, session, clipboard, shell, Menu, dialog, net } = require('electron');
 const os = require('os');
 
 // ---- Crash safety net -------------------------------------------------------
@@ -428,6 +428,26 @@ async function finishReport(rec, arrived) {
   delete out.pdfHtml;
   link.saveResult(resultsFolder(), out);
 }
+// Benchmark pass marks: the Hub's saved scores (the Hub reads its own; a laptop asks its Hub)
+ipcMain.handle('pts:hub-bench', async () => {
+  try {
+    if (machineLink) return await machineLink.bench();
+    return { ok: true, samples: link.benchSamples(resultsFolder()) };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+// A chip's online average (PassMark), for one that isn't in the built-in list. Best effort:
+// if the page can't be read it says so and the test just has no speed pass mark.
+ipcMain.handle('pts:bench-online', async (_e, { kind, name }) => {
+  try {
+    const q = encodeURIComponent(String(name || '').replace(/\(R\)|\(TM\)/gi, '').trim());
+    const url = kind === 'gpu' ? `https://www.videocardbenchmark.net/gpu.php?gpu=${q}` : `https://www.cpubenchmark.net/cpu.php?cpu=${q}`;
+    const res = await net.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 PassTheSpecs' } });
+    const html = await res.text();
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+    const m = kind === 'gpu' ? text.match(/Average G3D Mark\s*([\d,]{3,7})/i) : text.match(/(?:Multithread Rating|Average CPU Mark)\s*([\d,]{3,7})/i);
+    return m ? { ok: true, index: Number(m[1].replace(/,/g, '')) } : { ok: false };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
 ipcMain.handle('pts:link-status', async () => (machineLink ? machineLink.status() : linkNow));
 ipcMain.handle('pts:link-code', async (_e, code) => (machineLink ? machineLink.useCode(code) : { ok: false }));
 ipcMain.handle('pts:link-send', async (_e, { kind, payload }) => {

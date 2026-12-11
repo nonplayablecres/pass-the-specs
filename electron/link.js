@@ -54,6 +54,19 @@ function saveResult(dir, record) {
   return rec;
 }
 
+// Every stress / 3D score in the saved reports: { kind, name, score } (newest 500)
+function benchSamples(dir) {
+  const out = [];
+  for (const r of listResults(dir)) {
+    for (const kind of ['cpu', 'gpu']) {
+      const b = r.bench && r.bench[kind];
+      if (b && b.name && Number(b.score) > 0) out.push({ kind, name: String(b.name).slice(0, 80), score: Number(b.score) });
+    }
+    if (out.length >= 500) break;
+  }
+  return out;
+}
+
 function removeResult(dir, id) {
   try { fs.unlinkSync(path.join(dir, safeId(id) + '.json')); return true; } catch { return false; }
 }
@@ -119,6 +132,7 @@ function startHub({ resultsDir, name, version, onLinked, onResult, code, since, 
         if (msg.t === 'hello') return ch.send({ t: 'hi', to: msg.from, name, version }, { keep: false });
         if (msg.t === 'progress') return gotProgress(msg.payload || {}, 'code');
         if (msg.t === 'report') { const rec = gotReport(msg.payload || {}); return ch.send({ t: 'ack', to: msg.from, id: rec.id }); }
+        if (msg.t === 'bench?') return ch.send({ t: 'bench', to: msg.from, samples: benchSamples(resultsDir).slice(0, 200) }, { keep: false });
         return onRelayOther(msg);
       }
     });
@@ -129,6 +143,7 @@ function startHub({ resultsDir, name, version, onLinked, onResult, code, since, 
     const reply = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
     try {
       if (req.method === 'GET' && req.url === '/pts/hello') return reply(200, { app: 'pts-hub', name, version });
+      if (req.method === 'GET' && req.url === '/pts/bench') return reply(200, { ok: true, samples: benchSamples(resultsDir) });
       if (req.method === 'POST' && req.url === '/pts/progress') {
         const b = await readBody(req, 64 * 1024);
         gotProgress(b, req.socket.remoteAddress);
@@ -210,6 +225,7 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
   let hub = null; // { address, port, name } on the same network, or { name, via: 'code' } over the internet
   let ch = null;  // the internet link, once a code is typed (or found on the USB stick)
   const acks = new Map();
+  let benchWait = null;
   let status = 'searching';
   const started = Date.now();
   const set = (s) => { status = s; onStatus({ status, hub }); };
@@ -260,6 +276,7 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
             if (!hub || hub.via) { hub = { name: msg.name || 'Hub', via: 'code' }; set('linked'); }
             if (!answered) { answered = true; resolve({ ok: true, hub }); }
           } else if (msg.t === 'ack' && acks.has(msg.id)) { acks.get(msg.id)(); acks.delete(msg.id); }
+          else if (msg.t === 'bench' && benchWait) { benchWait(msg.samples || []); benchWait = null; }
         }
       });
       if (!hub) set('connecting');
@@ -326,7 +343,22 @@ function startMachine({ stickDir, onStatus, log = () => {} }) {
     }
   }
 
-  return { status: () => ({ status, hub }), useCode, send, stop: () => { clearInterval(timer); udp.close(); if (ch) ch.stop(); } };
+  // The Hub's saved scores, for the benchmark pass marks
+  async function bench() {
+    if (hub && !hub.via) {
+      const r = await request(hub.address, hub.port, 'GET', '/pts/bench', null, 5000);
+      return r.ok && r.data ? { ok: true, samples: r.data.samples || [] } : { ok: false };
+    }
+    if (hub && hub.via && ch) {
+      const got = new Promise((resolve) => { benchWait = resolve; setTimeout(() => resolve(null), 12000); });
+      await ch.send({ t: 'bench?' }, { keep: false });
+      const samples = await got;
+      return samples ? { ok: true, samples } : { ok: false };
+    }
+    return { ok: false, error: 'not linked' };
+  }
+
+  return { status: () => ({ status, hub }), useCode, send, bench, stop: () => { clearInterval(timer); udp.close(); if (ch) ch.stop(); } };
 }
 
-module.exports = { removeResult, stickRoots, startHub, startMachine, importFromSticks, saveResult, listResults, hubCode, PORT };
+module.exports = { benchSamples, removeResult, stickRoots, startHub, startMachine, importFromSticks, saveResult, listResults, hubCode, PORT };

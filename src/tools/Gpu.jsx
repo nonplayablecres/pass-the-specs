@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { PASS, expectFor, lastBench, speedVerdict } from '../lib/bench.js';
+import { BigScore, ResultStrip, Spark } from '../components/ResultStrip.jsx';
 import { SETTINGS } from '../lib/autoChecks.js';
 
 // Graphics card tester, in the spirit of Heaven / 3DMark: a heavy 3D scene (raymarched
@@ -129,6 +131,7 @@ export default function Gpu({ step, report, info, model, setModel }) {
   const [phase, setPhase] = useState('ready'); // ready | running | done
   const [live, setLive] = useState({ fps: 0, s: 0, log: [] });
   const [outcome, setOutcome] = useState(null);
+  const [verdict, setVerdict] = useState(null);
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const stopRef = useRef(() => {});
@@ -149,7 +152,7 @@ export default function Gpu({ step, report, info, model, setModel }) {
   const begin = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    setPhase('running'); setOutcome(null);
+    setPhase('running'); setOutcome(null); setVerdict(null);
     let lost = false;
     const draw = setup(canvas, () => { lost = true; });
     if (!draw) { setPhase('done'); setOutcome({ status: 'fail', detail: '3D graphics couldn’t start (WebGL 2 unavailable or the driver refused)' }); report('fail', '3D graphics couldn’t start'); return; }
@@ -159,6 +162,7 @@ export default function Gpu({ step, report, info, model, setModel }) {
     let last = t0, frames = 0, win = t0, raf = 0, stopped = false, freezes = 0, stutters = 0;
     const fpsLog = [];
     const frameTimes = [];
+    const stutterAt = new Set(); // which seconds had a hitch (red dots on the line)
     const quality = 9; // terrain detail: high enough to load a good card
     // Weak graphics: render fewer pixels so frames stay under a second (a very slow frame can
     // make Windows reset the driver, which would look like a crash). Settles in the first 6 seconds.
@@ -174,21 +178,50 @@ export default function Gpu({ step, report, info, model, setModel }) {
     };
     stopRef.current = () => { if (!stopped) { stop(); setPhase('ready'); } };
 
-    const finish = (why) => {
+    const finish = async (why) => {
       stop();
+      if (why === 'stopped') { setPhase('ready'); return; }
       const series = fpsLog.slice(settle);
       const early = avg(series.slice(0, 10));
       const late = avg(series.slice(-10));
       const keep = early ? late / early : 1;
+      const avgFps = avg(series);
       const low1 = 1000 / Math.max(1, pct(frameTimes, 0.99));
       const w = canvas.width, h = canvas.height;
-      const summary = `${Math.round(avg(series))} fps average · 1% low ${Math.round(low1)} fps · ${w}×${h}${scale < 1 ? ' (scaled down: weak graphics)' : ''} · held ${Math.round(keep * 100)}% speed${renderer ? ' · ' + renderer : ''}`;
+      // Score: frames per second × how many pixels each frame draws (so screen size doesn't matter)
+      const score = Math.round(avgFps * ((w * h) / 1e6) * 10);
+      const perMin = stutters / (Math.max(1, series.length) / 60);
+      // Running flat out at the screen's own limit (60 / 144 Hz…) means the card had more to give
+      const refresh = [30, 50, 60, 75, 90, 100, 120, 144, 165, 170, 180, 200, 240, 360].find((r) => Math.abs(avgFps - r) / r < 0.04);
+      const capped = !!refresh && pct(series, 0.1) > avgFps * 0.93;
+      const exp = renderer ? await expectFor('gpu', renderer).catch(() => null) : null;
+      let { pct: speedPct, speedSt } = speedVerdict(score, exp && exp.expected);
+      if (capped && speedSt && speedSt !== 'ok') speedSt = 'ok';
+      if (renderer && score && !capped) lastBench.gpu = { name: renderer, score };
+      const uneven = avgFps > 0 && low1 < avgFps * PASS.lowShare;
+      const summary = `Score ${score}${exp && exp.expected ? ` (should do ~${exp.expected}, ${speedPct}%)` : ''} · ${Math.round(avgFps)} fps average · 1% low ${Math.round(low1)} fps · ${w}×${h}${scale < 1 ? ' (scaled down: weak graphics)' : ''} · held ${Math.round(keep * 100)}% speed${renderer ? ' · ' + renderer : ''}`;
       const problems = [];
       if (lost) problems.push('graphics driver crashed (3D stopped)');
       if (freezes) problems.push(`froze ${freezes} time${freezes > 1 ? 's' : ''} for over 2 seconds`);
       if (keep < SETTINGS.gpuThrottleFail) problems.push(`slowed to ${Math.round(keep * 100)}% (overheating?)`);
-      if (why === 'stopped') { setPhase('ready'); return; }
-      const res = problems.length ? { status: 'fail', detail: problems.join(', ') + ' · ' + summary } : { status: 'pass', detail: summary + (stutters > 5 ? ` · ${stutters} stutters` : '') };
+      if (perMin > PASS.stuttersPerMin) problems.push(`${Math.round(perMin)} stutters a minute`);
+      if (uneven) problems.push(`uneven frames (worst ${Math.round(low1)} fps, average ${Math.round(avgFps)})`);
+      if (speedSt === 'bad') problems.push(`only ${speedPct}% of what this card should do`);
+      const res = problems.length ? { status: 'fail', detail: problems.join(', ') + ' · ' + summary } : { status: 'pass', detail: summary + (speedSt === 'meh' ? ` · a bit under what this card usually does` : '') + (capped ? ` · held the screen’s ${refresh} Hz limit` : '') };
+      const word = problems.length ? (speedSt === 'bad' ? 'TOO SLOW' : perMin > PASS.stuttersPerMin || uneven ? 'STUTTERS' : keep < SETTINGS.gpuThrottleFail ? 'OVERHEATING' : 'PROBLEM') : speedSt === 'meh' ? 'OK' : 'GOOD';
+      setVerdict({
+        word, st: problems.length ? 'bad' : speedSt === 'meh' ? 'meh' : 'ok', pct: capped ? null : speedPct, score, avgFps: Math.round(avgFps), dips: [...stutterAt].map((i) => i - settle).filter((i) => i >= 0),
+        right: capped ? <><b>{refresh} fps</b>: the screen’s limit, so fast enough</> : exp && exp.expected ? <><b>{speedPct}%</b> of what it should do (~{exp.expected.toLocaleString('en-GB')})</> : exp && exp.note ? exp.note : '',
+        marks: [
+          ...(speedSt ? [{ t: capped ? 'Fast enough' : speedSt === 'ok' ? 'Speed OK' : speedSt === 'meh' ? `A bit under (${speedPct}%): passes, noted` : `Too slow (${speedPct}%)`, st: speedSt }] : []),
+          { t: perMin > PASS.stuttersPerMin ? `${Math.round(perMin)} stutters a minute (red dots)` : stutters ? `${stutters} stutter${stutters > 1 ? 's' : ''}` : 'No stutters', st: perMin > PASS.stuttersPerMin ? 'bad' : 'ok' },
+          { t: uneven ? 'Uneven frames' : 'Smooth', st: uneven ? 'bad' : 'ok' },
+          { t: `Held its speed (${Math.round(keep * 100)}%)`, st: keep < SETTINGS.gpuThrottleFail ? 'bad' : 'ok' },
+          ...(lost || freezes ? [{ t: 'Crashed or froze', st: 'bad' }] : [])
+        ],
+        source: exp && exp.expected && !capped ? `pass mark: ${exp.note}` : '',
+        why: speedSt === 'bad' ? `Only ${speedPct}% of what this card should do. Often: running on the built-in graphics, power-saving mode on, or overheating.` : ''
+      });
       setOutcome(res);
       setPhase('done');
       report(res.status, res.detail);
@@ -199,7 +232,7 @@ export default function Gpu({ step, report, info, model, setModel }) {
       const now = performance.now();
       const gap = now - last;
       const settled = now - t0 > settle * 1000;
-      if (settled && gap > 2000) freezes++; else if (settled && gap > 250) stutters++;
+      if (settled && gap > 2000) freezes++; else if (settled && gap > 250) { stutters++; stutterAt.add(fpsLog.length); }
       if (settled) frameTimes.push(gap);
       last = now;
       if (lost) { finish(); return; }
@@ -239,7 +272,7 @@ export default function Gpu({ step, report, info, model, setModel }) {
         <span>{secs} SECONDS · FULL SCREEN 3D · ESC TO STOP</span>
         <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(live.s).padStart(3, '0')}/${secs}`}</span>
       </div>
-      <div ref={wrapRef} className={'gpu-stage' + (phase === 'running' ? ' running' : '')}>
+      <div ref={wrapRef} className={'gpu-stage' + (phase === 'running' ? ' running' : '') + (phase === 'done' && verdict ? ' done' : '')}>
         <canvas key={runId} ref={canvasRef} aria-label="3D graphics load" style={{ visibility: phase === 'running' ? 'visible' : 'hidden' }} />
         {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: 'var(--muted)' }}>{phase === 'done' ? '3D TEST DONE' : 'PRESS START · RUNS FULL SCREEN'}</span>}
         {phase === 'running' && (
@@ -251,12 +284,26 @@ export default function Gpu({ step, report, info, model, setModel }) {
         )}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
-        <div className="stress-bars" role="img" aria-label="Frame rate over time">
-          {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: live.log[i] ? `${Math.max(4, (live.log[i] / max) * 100)}%` : 2 }} />)}
-        </div>
-        <span className="muted" style={{ fontSize: 14 }}>Running on: <b style={{ color: 'var(--text)' }}>{renderer || 'unknown graphics'}</b></span>
-        {phase !== 'running' && <button type="button" className="btn primary" onClick={() => setRunId((n) => n + 1)}>{phase === 'done' ? '↻ RUN AGAIN' : '▶ START 3D STRESS TEST'}</button>}
-        {outcome && <div className={outcome.status === 'pass' ? 'hint' : 'warn'}>{outcome.status === 'pass' ? '✓ Ran smoothly. ' : '✕ Problem: '}{outcome.detail}</div>}
+        {phase === 'done' && verdict ? (
+          <>
+            <div className="gpu-done">
+              <BigScore label="SCORE" value={verdict.score.toLocaleString('en-GB')} sub={`${verdict.avgFps} fps avg`} />
+              <Spark values={live.log.slice(6)} dips={verdict.dips} tone="muted" height={48} />
+            </div>
+            <ResultStrip word={verdict.word} st={verdict.st} pct={verdict.pct} right={verdict.right} marks={verdict.marks} source={verdict.source} />
+            {verdict.why && <span className="rs-why">{verdict.why}</span>}
+            <div className="run-meta"><span>Running on {renderer || 'unknown graphics'}</span><i>·</i><button type="button" className="link-btn" onClick={() => setRunId((n) => n + 1)}>↻ Run again</button></div>
+          </>
+        ) : (
+          <>
+            <div className="stress-bars" role="img" aria-label="Frame rate over time">
+              {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: live.log[i] ? `${Math.max(4, (live.log[i] / max) * 100)}%` : 2 }} />)}
+            </div>
+            <span className="muted" style={{ fontSize: 14 }}>Running on: <b style={{ color: 'var(--text)' }}>{renderer || 'unknown graphics'}</b></span>
+            {phase !== 'running' && <button type="button" className="btn primary" onClick={() => setRunId((n) => n + 1)}>{phase === 'done' ? '↻ RUN AGAIN' : '▶ START 3D STRESS TEST'}</button>}
+            {outcome && <div className={outcome.status === 'pass' ? 'hint' : 'warn'}>{outcome.status === 'pass' ? '✓ Ran smoothly. ' : '✕ Problem: '}{outcome.detail}</div>}
+          </>
+        )}
       </div>
     </div>
   );

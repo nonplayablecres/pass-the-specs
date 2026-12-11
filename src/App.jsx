@@ -10,6 +10,7 @@ import { ConfirmHost, askConfirm } from './components/Confirm.jsx';
 import { loopbackResult } from './lib/loopback.js';
 import { usePlugDetect, padName } from './lib/plugDetect.js';
 import { hubBoxes, noteBoxes } from './lib/hubWatch.js';
+import { forgetSamples, lastBench, resetBench } from './lib/bench.js';
 import { DEVICE_TYPES, checksFor } from './data/checklists.js';
 import { cexTitle, evaluate, machineName, parseListing } from './lib/autoChecks.js';
 import { bridge } from './lib/bridge.js';
@@ -109,7 +110,11 @@ export default function App() {
   const autoPass = checks.filter((c) => isAuto(c.id) && auto[c.id].status === 'pass').length;
   const autoFail = checks.filter((c) => isAuto(c.id) && auto[c.id].status === 'fail').length;
   const specDiff = auto.m5 && auto.m5.status === 'diff' ? auto.m5 : null;
-  const title = isComputer ? cexTitle(scan.info, device, { colour }) : model;
+  const [lookup, setLookup] = useState(null);
+  // Once CeX's own listing for this exact machine is found, its name is used as written there
+  // (CeX isn't always consistent: "18,3" or "18.3", "32GB Ram" or "32GB"), minus the grade
+  const cexName = lookup && lookup.status === 'exact' && lookup.exact.length ? String(lookup.exact[0].boxName).replace(/\/[A-C]$/i, '') : '';
+  const title = isComputer ? cexName || cexTitle(scan.info, device, { colour }) : model;
 
   const rows = checks.filter((c) => !c.final).map((c) => {
     const a = auto[c.id];
@@ -130,7 +135,6 @@ export default function App() {
   const addEvent = useCallback((text) => setEvents((ev) => (ev.length && ev[ev.length - 1].text === text ? ev : [...ev, { t: Date.now(), text }])), []);
   const [reportData, setReportData] = useState({});
   const [reportText, setReportText] = useState('');
-  const [lookup, setLookup] = useState(null);
 
   // Look the machine up on CeX in the background once the test starts
   useEffect(() => {
@@ -162,7 +166,7 @@ export default function App() {
   const start = () => { setManual({}); setStartedAt(Date.now()); setFinishedAt(null); setEvents([{ t: Date.now(), text: 'Test started' }]); setReportData({}); setScreen('run'); };
   const finish = () => { setFinishedAt((f) => f || Date.now()); addEvent('Last check answered'); setScreen('result'); };
   // Left mid-test without saving: the hub drops that row (a saved one stays as done)
-  const newTest = () => { if (kind === 'machine' && progressRef.current && !(sent && sent.ok)) sayBye(false); resetDriveTest(); loopbackResult.micHeard = false; pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
+  const newTest = () => { resetBench(); if (kind === 'machine' && progressRef.current && !(sent && sent.ok)) sayBye(false); resetDriveTest(); loopbackResult.micHeard = false; pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
 
   // Plug something in on the start screen and its tester opens by itself
   usePlugDetect({
@@ -383,10 +387,13 @@ export default function App() {
         .filter((e, i, all) => all.findIndex((x) => x.text === e.text) === i),
       serial: isComputer && scan.info ? scan.info.serial || '' : device === 'phone' && phoneDetails ? phoneDetails.hwSerial : '', imei: device === 'phone' && phoneDetails ? phoneDetails.imei || '' : '',
       startedAt, finishedAt, text: reportText,
+      // Stress / 3D scores: the Hub learns each model's pass mark from these
+      bench: lastBench.cpu || lastBench.gpu ? { cpu: lastBench.cpu, gpu: lastBench.gpu } : undefined,
       counts: { pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length, na: rows.filter((r) => r.status === 'na').length }
     });
     addEvent(savedEv.text);
     setSent(res);
+    forgetSamples(); // the next test sees this one's scores too
     return res;
   };
   useEffect(() => { setSent(null); }, [testId]);

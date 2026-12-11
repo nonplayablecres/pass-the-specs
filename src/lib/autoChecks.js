@@ -15,11 +15,11 @@ export const SETTINGS = {
   // 'https://example-mobicode-site/check?serial={serial}'. Leave '' until you have it.
   mobicodeUrl: '',
   stressSeconds: 60, // how long the stress test runs
-  stressThrottleFail: 0.6, // fail if it drops below 60% of its starting speed (overheating)
+  stressThrottleFail: 0.7, // fail if it drops below 70% of its starting speed (overheating)
   drainSeconds: 60, // battery drain test length
-  drainMinHours: 1, // fail if a full battery would last under this long sitting idle
+  drainMinHours: 2, // fail if a full battery would last under this long sitting idle (2–3h: WEAK, passes)
   gpuSeconds: 120, // graphics card 3D test length
-  gpuThrottleFail: 0.7, // fail if the frame rate drops below 70% of where it started (overheating)
+  gpuThrottleFail: 0.8, // fail if the frame rate drops below 80% of where it started (overheating)
   // Battery health (% of the capacity it had when new)
   batteryGreen: 80, // 80% and above = green
   batteryAmber: 60, // 60-79% = amber (passes, worth noting). Below 60% = red (fails)
@@ -154,6 +154,16 @@ export function isCustomBuild(info, deviceType) {
 }
 
 // Mac: "MacBook Pro 17,2" (model name + the numbers from the identifier "Mac17,2")
+// MacBook screen sizes by model number, for when macOS reports a scaled resolution
+// (so the size can't be worked out from the pixels)
+const MAC_LAPTOP_INCHES = {
+  'MacBookAir10,1': 13, 'MacBookPro17,1': 13, 'MacBookPro18,1': 16, 'MacBookPro18,2': 16, 'MacBookPro18,3': 14, 'MacBookPro18,4': 14,
+  'Mac14,2': 13.6, 'Mac14,15': 15, 'Mac14,7': 13, 'Mac14,5': 14, 'Mac14,9': 14, 'Mac14,6': 16, 'Mac14,10': 16,
+  'Mac15,3': 14, 'Mac15,6': 14, 'Mac15,8': 14, 'Mac15,10': 14, 'Mac15,7': 16, 'Mac15,9': 16, 'Mac15,11': 16, 'Mac15,12': 13.6, 'Mac15,13': 15,
+  'Mac16,1': 14, 'Mac16,6': 14, 'Mac16,8': 14, 'Mac16,5': 16, 'Mac16,7': 16, 'Mac16,12': 13.6, 'Mac16,13': 15
+};
+export const macLaptopInches = (info) => MAC_LAPTOP_INCHES[String((info && info.identifier) || '').replace(/^.*?((?:Mac|MacBook\w*)\d+,\d+)$/, '$1')] || null;
+
 function macName(info) {
   let name = info.machineName;
   let id = info.identifier;
@@ -246,9 +256,10 @@ export function cexTitle(info, deviceType, opts = {}) {
     const hdd = d && /hdd/i.test(d.type || '');
     const imac = isIMac(info);
     let screen = null;
-    if (info.screenInches) {
+    const inchesKnown = info.screenInches || (!isIMac(info) && macLaptopInches(info));
+    if (inchesKnown) {
       // iMacs round down (21.5" -> 21") and add 4K / 4.5K / 5K for Retina screens
-      const inches = imac ? Math.floor(info.screenInches) : screenSize(info.screenInches);
+      const inches = imac ? Math.floor(inchesKnown) : screenSize(inchesKnown);
       const width = parseInt(String(info.screenPx || '').split('x')[0], 10) || 0;
       const res = !imac ? '' : width >= 5000 ? ' 5K' : width >= 4400 ? ' 4.5K' : width >= 4000 ? ' 4K' : '';
       screen = `${inches}"${res}`;

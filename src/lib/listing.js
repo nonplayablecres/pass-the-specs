@@ -52,10 +52,17 @@ export async function findListing(info, deviceType, opts = {}) {
 
   const res = await bridge.cexSearch(query);
   if (!res || !res.ok) return { status: 'error', error: (res && res.error) || 'Search failed', query };
+  // CeX writes Mac model numbers both ways ("MacBook Pro 18,3" and "18.3"): search the other way too
+  let all = res.hits;
+  if (/\d,\d/.test(query) || /\d\.\d/.test(name)) {
+    const other = /\d,\d/.test(query) ? query.replace(/(\d),(\d)/g, '$1.$2') : query.replace(/(\d)\.(\d)/g, '$1,$2');
+    const res2 = await bridge.cexSearch(other).catch(() => null);
+    if (res2 && res2.ok) { const ids = new Set(all.map((h) => h.boxId)); all = [...all, ...res2.hits.filter((h) => !ids.has(h.boxId))]; }
+  }
 
   const exact = [];
   const near = [];
-  const hits = await followUseCodes(res.hits);
+  const hits = await followUseCodes(all);
   for (const hit of hits) {
     const p = parseListing(hit.boxName);
     if (!p || p.unreadable) continue;

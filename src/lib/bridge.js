@@ -251,6 +251,12 @@ export const bridge = {
     await wait(1500);
     return { ok: true, fsType: String(opts.fsType || 'exfat').toUpperCase() };
   },
+  // Benchmark pass marks: the Hub's saved scores / a chip's online average (newer app downloads only)
+  hubBench: hasShell ? (window.pts.hubBench ? () => window.pts.hubBench() : null) : async () => ({ ok: true, samples: [
+    { kind: 'cpu', name: 'i7-14700KF', score: 1320 }, { kind: 'cpu', name: 'i7-14700KF', score: 1290 }, { kind: 'cpu', name: 'i7-14700KF', score: 1360 },
+    { kind: 'cpu', name: 'i5-1145G7', score: 260 }, { kind: 'gpu', name: 'NVIDIA GeForce RTX 3060', score: 1700 }, { kind: 'gpu', name: 'AMD Radeon RX 6700 XT', score: 1900 },
+    { kind: 'gpu', name: 'NVIDIA GeForce RTX 4070', score: 2700 }, { kind: 'cpu', name: 'Ryzen 5 5600X', score: 560 }] }),
+  benchOnline: hasShell ? (window.pts.benchOnline ? (o) => window.pts.benchOnline(o) : null) : async () => ({ ok: false }),
   async driveCapacity(opts) {
     if (hasShell) return window.pts.driveCapacity ? window.pts.driveCapacity(opts) : { ok: false, old: true, error: 'The real capacity check needs the newest Hub download.' };
     for (let i = 1; i <= 8; i++) { await wait(250); mockProgress.forEach((fn) => fn({ phase: i <= 4 ? 'write' : 'read', done: i / 8 })); }

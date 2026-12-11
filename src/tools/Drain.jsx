@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { bridge } from '../lib/bridge.js';
 import { SETTINGS } from '../lib/autoChecks.js';
+import { BigScore, ResultStrip } from '../components/ResultStrip.jsx';
 
 // Battery drain test, like the Chromebook one: charger out, sit for a minute, and see
 // how much charge went ("drained 0.21% in 60 seconds", about 7h 50m at this rate).
@@ -25,6 +26,7 @@ export default function Drain({ report }) {
   const [phase, setPhase] = useState('wait'); // wait (charger in) | ready | running | done
   const [left, setLeft] = useState(secs);
   const [result, setResult] = useState(null);
+  const [slow, setSlow] = useState(false); // waiting longer for a Mac's battery reading
   const startRef = useRef(null);
   const rates = useRef([]);
 
@@ -45,7 +47,7 @@ export default function Drain({ report }) {
   const begin = async () => {
     const first = await bridge.batteryNow();
     if (!first || !first.ok || first.plugged) { setPhase('wait'); return; }
-    setResult(null); setPhase('running'); setLeft(secs + SETTLE);
+    setResult(null); setPhase('running'); setLeft(secs + SETTLE); setSlow(false);
     rates.current = [];
     startRef.current = null;
     const t0 = performance.now();
@@ -59,6 +61,10 @@ export default function Drain({ report }) {
       if (!startRef.current) { startRef.current = { ...mid, t: performance.now() }; return; }
       if (mid.rate) rates.current.push(mid.rate);
       if (gone < secs + SETTLE && !steady(rates.current)) return;
+      // Nothing to go on yet (a Mac refreshes its battery reading about once a minute):
+      // keep going, up to 2½ minutes, until there's a reading
+      const nothing = !rates.current.length && !(startRef.current.remaining != null && mid.remaining != null && mid.remaining < startRef.current.remaining) && !mid.minutesLeft;
+      if (nothing && gone < 150) { setSlow(true); return; }
       clearInterval(tick);
       finish(mid, (performance.now() - startRef.current.t) / 1000);
     }, 5000);
@@ -72,9 +78,12 @@ export default function Drain({ report }) {
     // How long a full charge would last at this rate (fairer than "time left", which depends on today's charge)
     const byRate = full && avgRate ? full / avgRate : null;
     const byDrop = full && used > 0 ? full / ((used / seconds) * 3600) : null;
-    const hours = byRate || byDrop;
     // The computer's own estimate, scaled up to a full charge, as a cross-check
     const osHours = end.minutesLeft && end.remaining && full ? (end.minutesLeft / 60) * (full / end.remaining) : null;
+    // Macs only refresh the battery numbers about once a minute, so a short test can see no
+    // change at all: then macOS's own estimate (averaged over several minutes) is used instead
+    const fromOs = !byRate && !byDrop && !!osHours;
+    const hours = byRate || byDrop || osHours;
     if (!hours) {
       setResult({ status: null, text: 'The battery didn’t report any change. Run it again, or check the battery by hand.' });
       setPhase('done');
@@ -83,16 +92,18 @@ export default function Drain({ report }) {
     const unit = end.unit === 'mWh' ? 'W' : 'mA';
     const draw = avgRate ? (unit === 'W' ? `${(avgRate / 1000).toFixed(1)} W` : `${Math.round(avgRate)} mA`) : `${((used / full) * 100).toFixed(2)}% in ${Math.round(seconds)} s`;
     const osText = osHours ? ` (${end.unit === 'mAh' ? 'macOS' : 'Windows'} estimates ${fmtH(osHours)})` : '';
-    const text = `Using ${draw} sitting idle · a full charge would last about ${fmtH(hours)}${osText}`;
+    const text = fromOs
+      ? `A full charge would last about ${fmtH(hours)} sitting idle (macOS’s own estimate, from the last few minutes)`
+      : `Using ${draw} sitting idle · a full charge would last about ${fmtH(hours)}${osText}`;
     // Readings that don't add up never fail a machine: the tester checks by hand instead
-    const disagree = osHours && (hours / osHours > 2.5 || osHours / hours > 2.5);
+    const disagree = !fromOs && osHours && (hours / osHours > 2.5 || osHours / hours > 2.5);
     if (disagree || hours < 0.25) {
       setResult({ status: null, text: `${text}. These readings don’t add up, so it can’t judge the battery: run it again, or watch the charge for a few minutes by hand.` });
       setPhase('done');
       return;
     }
     const bad = hours < SETTINGS.drainMinHours && (!osHours || osHours < SETTINGS.drainMinHours * 1.5);
-    setResult({ status: bad ? 'fail' : 'pass', text: bad ? text + ` · under ${SETTINGS.drainMinHours}h sitting idle` : text, hours });
+    setResult({ status: bad ? 'fail' : 'pass', text: bad ? text + ` · under ${SETTINGS.drainMinHours}h sitting idle` : text, hours, fromOs, draw: fromOs ? null : draw });
     setPhase('done');
     report(bad ? 'fail' : 'pass', text);
   };
@@ -113,29 +124,33 @@ export default function Drain({ report }) {
         <span>Charger: <b style={{ color: now && now.plugged ? 'var(--amber)' : 'var(--green-text)' }}>{!now ? '…' : now.plugged ? 'PLUGGED IN' : 'UNPLUGGED ✓'}</b></span>
       </div>
       {phase === 'running' && <div className="bar big"><div style={{ width: `${((secs + SETTLE - left) / (secs + SETTLE)) * 100}%`, background: 'var(--red)' }} /></div>}
-      {phase === 'running' && <span className="muted" style={{ fontSize: 14 }}>{left > secs ? 'Letting it settle after unplugging…' : 'Measuring. Don’t touch it.'}</span>}
+      {phase === 'running' && <span className="muted" style={{ fontSize: 14 }}>{slow ? 'This machine only updates its battery reading about once a minute: a little longer…' : left > secs ? 'Letting it settle after unplugging…' : 'Measuring. Don’t touch it.'}</span>}
       {phase === 'wait' && <div className="warn">Unplug the charger to start. Leave the screen brightness as it is.</div>}
-      {phase !== 'running' && (
+      {phase === 'done' && result && result.hours && result.status && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={begin}>↻ Run again</button>}
+      {phase !== 'running' && !(phase === 'done' && result && result.hours && result.status) && (
         <button type="button" className="btn primary" disabled={phase === 'wait'} onClick={begin}>
           {phase === 'done' ? '↻ RUN AGAIN' : '▶ START DRAIN TEST (ABOUT 35 SECONDS)'}
         </button>
       )}
       {result && result.hours && result.status && (() => {
-        // A plain verdict on how long it lasts sitting idle: GOOD 4h+ · OK 2–4h · WEAK 1–2h · BAD under 1h
+        // A plain verdict on how long it lasts sitting idle: under 2h fails · 2–3h WEAK (passes) · 3–5h OK · 5h+ GOOD
         const h = result.hours;
-        const v = h >= 4 ? ['GOOD', 'ok', 'Lasts well: normal for this kind of laptop.'] : h >= 2 ? ['OK', 'meh', 'Fine for use on the go, a bit short of new.'] : h >= SETTINGS.drainMinHours ? ['WEAK', 'meh', 'Worn: worth mentioning, still passes.'] : ['BAD', 'bad', 'Runs down too fast: fails.'];
+        const min = SETTINGS.drainMinHours;
+        const v = h >= 5 ? ['GOOD', 'ok'] : h >= 3 ? ['OK', 'ok'] : h >= min ? ['WEAK', 'meh'] : ['TOO SHORT', 'bad'];
         return (
-          <div className={'drain-verdict ' + v[1]} role="status">
-            <div className="drain-head"><b>BATTERY · {v[0]}</b><span>{fmtH(h)} sitting idle</span></div>
-            <div className="drain-scale" aria-hidden="true">
-              <i style={{ width: `${Math.min(100, (h / 8) * 100)}%` }} />
-              <span style={{ left: '12.5%' }}>1h</span><span style={{ left: '25%' }}>2h</span><span style={{ left: '50%' }}>4h</span><span style={{ left: '100%' }}>8h+</span>
-            </div>
-            <span className="drain-why">{v[2]}</span>
-          </div>
+          <>
+            <BigScore label="LASTS ABOUT" value={fmtH(h)} sub="sitting idle on a full charge" />
+            <ResultStrip word={v[0]} st={v[1]} pct={Math.min(125, (h / 8) * 125)} markAt={(min / 8) * 125}
+              right={<><b>{fmtH(h)}</b> idle · pass mark {min}h</>}
+              marks={[
+                { t: h < min ? `Under ${min}h: fails` : h < 3 ? `${min}–3h: passes, noted` : h < 5 ? '3–5h: fine' : '5h+: lasts well', st: v[1] },
+                ...(result.draw ? [{ t: `Using ${result.draw}`, st: 'ok' }] : [])
+              ]}
+              source={result.fromOs ? 'macOS’s own estimate' : ''} />
+          </>
         );
       })()}
-      {result && <div className={result.status === 'fail' ? 'warn' : 'hint'}>{result.status === 'pass' ? '✓ ' : result.status === 'fail' ? '✕ ' : ''}{result.text}</div>}
+      {result && !(result.hours && result.status) && <div className={result.status === 'fail' ? 'warn' : 'hint'}>{result.status === 'pass' ? '✓ ' : result.status === 'fail' ? '✕ ' : ''}{result.text}</div>}
     </div>
   );
 }

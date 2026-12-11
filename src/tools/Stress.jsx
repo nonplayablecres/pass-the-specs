@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { SETTINGS } from '../lib/autoChecks.js';
+import { SETTINGS, shortCpu } from '../lib/autoChecks.js';
+import { PASS, expectFor, lastBench, speedVerdict } from '../lib/bench.js';
+import { BigScore, ResultStrip, Spark } from '../components/ResultStrip.jsx';
 
 // Runs on every processor core at once, plus a graphics load and a memory check.
-// It isn't about raw speed (a cheap laptop will score lower, that's fine).
-// It's about stability: no freezes, no crashes, no big slow-down from overheating.
+// Stability: no freezes, crashes, memory errors or big slow-down from overheating.
+// Speed: the score is compared with what this exact processor should do (src/lib/bench.js):
+// under 75% fails, 75-90% passes and is noted.
 
 const WORKER = `
 let acc = 0;
@@ -74,6 +77,7 @@ export default function Stress({ report, info }) {
   const [fps, setFps] = useState(0);
   const [hitches, setHitches] = useState(0);
   const [outcome, setOutcome] = useState(null);
+  const [verdict, setVerdict] = useState(null); // the result strip, once done
   const canvasRef = useRef(null);
   const stopRef = useRef(() => {});
 
@@ -91,7 +95,7 @@ export default function Stress({ report, info }) {
   useEffect(() => { if (runId) begin(); }, [runId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const begin = () => {
-    setPhase('running'); setCpu([]); setHitches(0); setOutcome(null);
+    setPhase('running'); setCpu([]); setHitches(0); setOutcome(null); setVerdict(null);
     const blob = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
     const workers = [];
     const perSecond = Array(secs).fill(0);
@@ -160,28 +164,49 @@ export default function Stress({ report, info }) {
     };
     stopRef.current = stop;
 
-    const finish = () => {
+    const finish = async () => {
       stop();
       const series = perSecond.filter((v) => v > 0);
       const early = avg(series.slice(2, 12));
       const late = avg(series.slice(-10));
       const keep = early ? late / early : 1;
       const score = Math.round(avg(series.slice(2)) / 1e6);
+      const perMin = gaps / (secs / 60);
+      const cpuName = shortCpu(info && info.cpu) || (info && info.cpu) || '';
+      // What this processor should score here, and how it did against that
+      const exp = cpuName ? await expectFor('cpu', cpuName).catch(() => null) : null;
+      const { pct, speedSt } = speedVerdict(score, exp && exp.expected);
+      if (cpuName && score) lastBench.cpu = { name: cpuName, score };
       const problems = [];
       if (crashed) problems.push('a test process crashed');
       if (freezes) problems.push(`froze ${freezes} time${freezes > 1 ? 's' : ''} for over 2 seconds`);
       if (memErrors > 0) problems.push(`${memErrors} memory errors`);
       if (memErrors === -1) problems.push('couldn’t allocate test memory');
       if (keep < SETTINGS.stressThrottleFail) problems.push(`slowed to ${Math.round(keep * 100)}% under load (overheating?)`);
+      if (perMin > PASS.stuttersPerMin) problems.push(`${Math.round(perMin)} stutters a minute`);
+      if (speedSt === 'bad') problems.push(`only ${pct}% of what a ${cpuName} should do`);
       const notes = [];
-      if (!problems.length && keep < 0.8) notes.push(`slowed to ${Math.round(keep * 100)}% under load`);
-      if (!problems.length && gaps > 5) notes.push(`${gaps} short stutters`);
+      if (speedSt === 'meh') notes.push(`a bit under what a ${cpuName} usually does (${pct}%)`);
       const st = info && info.stability;
       if (st && (st.bluescreens || st.unexpectedShutdowns)) notes.push(`history: ${st.bluescreens} blue screens, ${st.unexpectedShutdowns} unexpected shutdowns in 30 days`);
-      const summary = `CPU score ${score} (${threads} threads) · ${Math.round(avg(fpsLog))} fps · held ${Math.round(keep * 100)}% speed`;
+      const summary = `CPU score ${score}${exp && exp.expected ? ` (should do ~${exp.expected}, ${pct}%)` : ''} · ${threads} threads · ${Math.round(avg(fpsLog))} fps · held ${Math.round(keep * 100)}% speed`;
       const res = problems.length
         ? { status: 'fail', detail: problems.join(', ') + ' · ' + summary }
         : { status: 'pass', detail: summary + (notes.length ? ' · ' + notes.join(', ') : '') };
+      const word = problems.length ? (speedSt === 'bad' ? 'TOO SLOW' : keep < SETTINGS.stressThrottleFail ? 'OVERHEATING' : perMin > PASS.stuttersPerMin ? 'STUTTERS' : 'PROBLEM') : speedSt === 'meh' ? 'OK' : 'GOOD';
+      setVerdict({
+        word, st: problems.length ? 'bad' : speedSt === 'meh' ? 'meh' : 'ok', pct, score, expected: exp && exp.expected,
+        right: exp && exp.expected ? <><b>{pct}%</b> of what it should do (~{exp.expected.toLocaleString('en-GB')})</> : exp && exp.note ? exp.note : '',
+        marks: [
+          ...(speedSt ? [{ t: speedSt === 'ok' ? 'Speed OK' : speedSt === 'meh' ? `A bit under (${pct}%): passes, noted` : `Too slow (${pct}%)`, st: speedSt }] : []),
+          { t: `Held its speed (${Math.round(keep * 100)}%)`, st: keep < SETTINGS.stressThrottleFail ? 'bad' : 'ok' },
+          { t: perMin > PASS.stuttersPerMin ? `${Math.round(perMin)} stutters a minute` : gaps ? `${gaps} stutter${gaps > 1 ? 's' : ''}` : 'No stutters', st: perMin > PASS.stuttersPerMin ? 'bad' : 'ok' },
+          { t: memErrors ? 'Memory errors' : 'Memory OK', st: memErrors ? 'bad' : 'ok' },
+          { t: crashed || freezes ? 'Crashed or froze' : 'No crashes', st: crashed || freezes ? 'bad' : 'ok' }
+        ],
+        source: exp && exp.expected ? `pass mark: ${exp.note}` : '',
+        why: problems.filter((p) => !/stutters a minute|should do|slowed to/.test(p)).join(' · ')
+      });
       setOutcome(res);
       setPhase('done');
       report(res.status, res.detail);
@@ -204,6 +229,14 @@ export default function Stress({ report, info }) {
           {phase !== 'running' && <span className="pixel" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: 'var(--muted)' }}>{phase === 'done' ? 'GRAPHICS DONE' : 'GRAPHICS'}</span>}
         </div>
         <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {phase === 'done' && verdict ? (
+            <>
+              <BigScore label="CPU SCORE" value={verdict.score.toLocaleString('en-GB')} />
+              <Spark values={cpu} tone={verdict.st === 'bad' ? 'bad' : 'ok'} />
+              <div className="run-meta"><span>{secs} s ✓</span><i>·</i><span>graphics {fps} fps</span><i>·</i><span>{hitches} stutter{hitches === 1 ? '' : 's'}</span><i>·</i><button type="button" className="link-btn" onClick={run}>↻ Run again</button></div>
+            </>
+          ) : (
+          <>
           <div className="stress-bars" role="img" aria-label="Processor speed over time">
             {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: cpu[i] ? `${Math.max(4, (cpu[i] / max) * 100)}%` : 2 }} />)}
           </div>
@@ -214,10 +247,18 @@ export default function Stress({ report, info }) {
           </div>
           {phase === 'ready' && <button type="button" className="btn primary" onClick={run}>▶ START STRESS TEST</button>}
           {phase === 'running' && <span className="muted" style={{ fontSize: 14 }}>Running… leave the machine alone. Fans getting loud is normal.</span>}
-          {outcome && <div className={outcome.status === 'pass' ? 'hint' : 'warn'}>{outcome.status === 'pass' ? '✓ Ran smoothly. ' : '✕ Problem: '}{outcome.detail}</div>}
-          {phase === 'done' && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={run}>↻ Run again</button>}
+          {outcome && !verdict && <div className={outcome.status === 'pass' ? 'hint' : 'warn'}>{outcome.status === 'pass' ? '✓ Ran smoothly. ' : '✕ Problem: '}{outcome.detail}</div>}
+          {phase === 'done' && !verdict && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={run}>↻ Run again</button>}
+          </>
+          )}
         </div>
       </div>
+      {phase === 'done' && verdict && (
+        <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <ResultStrip word={verdict.word} st={verdict.st} pct={verdict.pct} right={verdict.right} marks={verdict.marks} source={verdict.source} />
+          {verdict.why && <span className="rs-why">{verdict.why}</span>}
+        </div>
+      )}
     </div>
   );
 }
