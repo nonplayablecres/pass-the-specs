@@ -39,10 +39,26 @@ function usePictureCheck(videoRef, active) {
   return state;
 }
 
+// Laptops often have two cameras: the normal one and an infrared one for face unlock
+// (Windows Hello), whose picture is a grey or green pattern. The normal one goes first.
+const IR = /\bir\b|infrared|hello|depth|face ?(auth|unlock)/i;
+const VIRTUAL = /virtual|obs|snap ?camera|droidcam|broadcast|manycam|xsplit|iriun|epoccam/i;
+const camScore = (c, all) => {
+  const n = c.label || '';
+  if (VIRTUAL.test(n)) return 0;
+  if (IR.test(n)) return 1;
+  // A plain "Camera" next to a named one is usually the infrared one
+  if (/^(integrated )?camera$/i.test(n.replace(/\(.*\)/, '').trim()) && all.some((o) => o !== c && /\b(fhd|hd|uhd|webcam|integrated|front|facetime|usb|\d{3,4}p)\b/i.test(o.label || ''))) return 2;
+  return /\b(fhd|hd|uhd|webcam|front|facetime|\d{3,4}p)\b/i.test(n) ? 4 : 3;
+};
+const camKind = (c, all) => { const sc = camScore(c, all); return sc === 0 ? 'Virtual camera' : sc <= 2 ? 'Face unlock (infrared)' : 'Main camera'; };
+
 export default function Camera({ report }) {
   const videoRef = useRef(null);
   const [cams, setCams] = useState([]);
-  const [chosen, setChosen] = useState(null); // only changed by the tester
+  const [chosen, setChosen] = useState(null); // picked by the tester
+  const [autoId, setAutoId] = useState(null); // picked by the test itself (best camera first, then the next if the picture looks wrong)
+  const tried = useRef(new Set());
   const [active, setActive] = useState(null); // which camera is showing
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -51,21 +67,39 @@ export default function Camera({ report }) {
     let stream = null;
     let cancelled = false;
     setError('');
-    const constraints = { video: chosen ? { deviceId: { exact: chosen } } : true };
+    const want = chosen || autoId;
+    const constraints = { video: want ? { deviceId: { exact: want } } : true };
     openMedia('camera', constraints).then(async (s) => {
       if (cancelled) { s.getTracks().forEach((t) => t.stop()); return; }
       stream = s;
       if (videoRef.current) videoRef.current.srcObject = s;
-      setActive(s.getVideoTracks()[0]?.getSettings().deviceId || chosen);
+      const id = s.getVideoTracks()[0]?.getSettings().deviceId || want;
       const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
-      if (!cancelled) setCams(all);
+      if (cancelled) return;
+      setCams(all);
+      tried.current.add(id);
+      // First open: if a better camera exists, switch to it straight away
+      if (!chosen && !autoId && all.length > 1) {
+        const best = [...all].sort((a, b) => camScore(b, all) - camScore(a, all))[0];
+        if (best && best.deviceId !== id && camScore(best, all) > camScore(all.find((c) => c.deviceId === id) || {}, all)) { setAutoId(best.deviceId); return; }
+      }
+      setActive(id);
     }).catch((err) => { if (!cancelled) setError(err.message === 'missing' ? 'No camera found on this machine.' : accessHelp('camera')); });
     return () => { cancelled = true; if (stream) stream.getTracks().forEach((t) => t.stop()); };
-  }, [chosen, attempt]);
+  }, [chosen, autoId, attempt]);
 
   const pic = usePictureCheck(videoRef, active);
+  // Picture looks wrong and the tester hasn't picked one: try the next camera by itself
+  useEffect(() => {
+    if (chosen || (pic.status !== 'black' && pic.status !== 'frozen')) return;
+    const next = [...cams].sort((a, b) => camScore(b, cams) - camScore(a, cams)).find((c) => !tried.current.has(c.deviceId) && camScore(c, cams) >= 3);
+    if (next) setAutoId(next.deviceId);
+  }, [pic.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!report || pic.status === 'checking') return;
+    // Only judge the main camera: an infrared picture always looks "wrong"
+    const cur = cams.find((c) => c.deviceId === active);
+    if (cur && cams.length > 1 && camScore(cur, cams) <= 2) return;
     if (pic.status === 'live') report('pass', 'Live picture detected');
     else report('fail', pic.status === 'black' ? 'Picture is black (covered, privacy shutter closed, or faulty)' : 'Picture is frozen');
   }, [pic.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -86,12 +120,15 @@ export default function Camera({ report }) {
         </span>
       </div>
       {cams.length > 1 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {cams.map((c, i) => (
-            <button key={c.deviceId} type="button" className={'btn' + (c.deviceId === active ? ' light' : '')} onClick={() => setChosen(c.deviceId)}>
-              {c.label ? c.label.replace(/\(.*\)/, '').trim().slice(0, 24) : 'Camera ' + (i + 1)}
+        <div className="cam-list">
+          <span className="cam-list-title">{cams.length} CAMERAS ON THIS MACHINE</span>
+          {[...cams].sort((a, b) => camScore(b, cams) - camScore(a, cams)).map((c, i) => (
+            <button key={c.deviceId} type="button" className={'cam-pick' + (c.deviceId === active ? ' on' : '')} aria-pressed={c.deviceId === active} onClick={() => setChosen(c.deviceId)}>
+              <b>{c.label ? c.label.replace(/\(.*\)/, '').trim().slice(0, 28) : 'Camera ' + (i + 1)}</b>
+              <span>{camKind(c, cams)}</span>
             </button>
           ))}
+          <span className="cam-list-note">The face-unlock camera shows a grey or green pattern: that’s normal. Test it by setting up Windows Hello face sign-in, if you need to.</span>
         </div>
       )}
     </div>

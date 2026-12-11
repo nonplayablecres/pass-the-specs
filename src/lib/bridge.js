@@ -104,7 +104,7 @@ export const bridge = {
     await new Promise((r) => setTimeout(r, 700));
     const q = window.location.search;
     const info = /custom/.test(q) ? MOCK_CUSTOM : /asus/.test(q) ? MOCK_ASUS : /[?&]mac(&|$)/.test(q) ? MOCK_MAC : MOCK;
-    return { ok: true, info: /touch/.test(q) ? { ...info, touch: true } : info, mock: true };
+    return { ok: true, info: { ...info, ...(/touch/.test(q) ? { touch: true } : {}), ...(/optical/.test(q) ? { optical: true } : {}), ...(/mouse/.test(q) ? { mice: 1 } : {}), ...(/keyboard/.test(q) ? { keyboards: 1 } : {}) }, mock: true };
   },
   async appInfo() {
     if (hasShell) return window.pts.appInfo();
@@ -124,7 +124,10 @@ export const bridge = {
     const usb = [{ id: 'USB\\VID_1', name: 'Integrated Webcam', port: 'Port_#0005.Hub_#0001' }];
     if (mockPoll > 2) usb.push({ id: 'USB\\VID_2', name: 'USB Mass Storage', port: 'Port_#0001.Hub_#0001' });
     if (mockPoll > 4) usb.push({ id: 'USB\\VID_3', name: 'USB Mouse', port: 'Port_#0002.Hub_#0001' });
-    return { ok: true, displays: mockPoll > 3 ? 2 : 1, ports: { usb, card: { present: mockPoll > 3, name: 'SD Card 32GB' }, ethernet: { present: true, up: mockPoll > 5 }, audio: mockPoll > 6 ? ['Headphones (Realtek Audio)'] : [] } };
+    // Disc: put in, then ejected + closed a few times
+    const loaded = mockPoll > 1 && ![3, 5, 7].includes(mockPoll);
+    const discs = [{ name: 'HL-DT-ST DVDRAM GH24NSD1 ATA Device', drive: 'E:', loaded, label: loaded ? 'FIFA 23' : '', sizeMB: loaded ? 7800 : 0 }];
+    return { ok: true, displays: mockPoll > 3 ? 2 : 1, ports: { usb, card: { present: mockPoll > 3, name: 'SD Card 32GB' }, ethernet: { present: true, up: mockPoll > 5 }, audio: mockPoll > 6 ? ['Headphones (Realtek Audio)'] : [], discs } };
   },
   async cexSearch(query) {
     if (hasShell) return window.pts.cexSearch(query);

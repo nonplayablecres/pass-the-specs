@@ -14,11 +14,12 @@ import Card from '../tools/Card.jsx';
 import Mobicode from '../tools/Mobicode.jsx';
 import Fingerprint from '../tools/Fingerprint.jsx';
 import Pen from '../tools/Pen.jsx';
+import Disc from '../tools/Disc.jsx';
 import Checklist from '../components/Checklist.jsx';
 import CheckIcon from '../components/CheckIcon.jsx';
 import HowTo, { SpecTable, stepsFor } from '../components/HowTo.jsx';
 
-const TOOLS = new Set(['keys', 'keysFull', 'monitor', 'media', 'mouse', 'drive', 'screen', 'speaker', 'mic', 'camera', 'touch', 'trackpad', 'pad', 'photo', 'stress', 'ports', 'card', 'gpu', 'midi', 'drain', 'mobicode', 'fingerprint', 'phone', 'pen']);
+const TOOLS = new Set(['keys', 'keysFull', 'monitor', 'media', 'mouse', 'drive', 'screen', 'speaker', 'mic', 'camera', 'touch', 'trackpad', 'pad', 'photo', 'stress', 'ports', 'card', 'gpu', 'midi', 'drain', 'mobicode', 'fingerprint', 'phone', 'pen', 'disc']);
 const isHandCheck = (c, isMac) => !TOOLS.has(c.tool) && !(c.tool === 'profiles' && isMac) && c.id !== 'm5';
 import Monitor from '../tools/Monitor.jsx';
 import Media from '../tools/Media.jsx';
@@ -43,6 +44,7 @@ function Tool({ check, isMac, info, report, model, setModel, phone, onBack, prog
     case 'speaker': return <Speakers report={report} auto={check.id === 'm18'} />;
     case 'mic': return <Mic report={check.id === 'm20' ? report : undefined} />;
     case 'camera': return <Camera report={report} />;
+    case 'disc': return <Disc key={check.id} step={check.step} report={report} />;
     case 'pen': return <Pen key={check.id} step={check.id === 'tb2' ? 'buttons' : 'draw'} report={report} />;
     case 'touch': return <Touch report={report} />;
     case 'trackpad': return <Trackpad />;
@@ -80,7 +82,8 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
   resultsRef.current = results;
 
   const goNext = useCallback((fromIdx, justAnswered) => {
-    const open = (c) => c.id !== justAnswered && !resultsRef.current[c.id];
+    const done = [].concat(justAnswered);
+    const open = (c) => !done.includes(c.id) && !resultsRef.current[c.id];
     const after = items.findIndex((c, i) => i > fromIdx && open(c));
     const before = items.findIndex((c, i) => i < fromIdx && open(c));
     setIdx(after !== -1 ? after : before !== -1 ? before : items.length);
@@ -89,7 +92,10 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
 
   const answer = (status) => {
     setResult(check.id, status);
-    goNext(idx, check.id);
+    // NOT NEEDED can skip linked checks too (no disc testing = no eject and no reads-discs)
+    const also = status === 'na' && check.notNeeded ? check.notNeeded : [];
+    also.forEach((id) => setResult(id, 'na', `Not needed (skipped with ${check.title})`));
+    goNext(idx, [check.id, ...also]);
   };
 
   // Built-in tools can record a result themselves (stress test, memory card)
@@ -187,6 +193,7 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
           )}
           <div className="answer-btns">
             {check.tool === 'phone' && <button type="button" className={'a-na' + (r && r.status === 'skip' ? ' on' : '')} onClick={() => answer('skip')}>SKIP</button>}
+            {check.notNeeded && <button type="button" className={'a-na' + (r && r.status === 'na' ? ' on' : '')} onClick={() => answer('na')}>NOT NEEDED</button>}
             <button type="button" className={'a-fail' + (r && r.status === 'fail' ? ' on' : '')} onClick={() => answer('fail')}>FAIL <span className="key">F</span></button>
             <button type="button" className={'a-pass' + (r && r.status === 'pass' ? ' on' : '')} onClick={() => answer('pass')}>PASS {['keys', 'keysFull', 'media'].includes(check.tool) ? null : <span className="key">ENTER</span>}</button>
           </div>

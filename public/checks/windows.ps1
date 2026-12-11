@@ -13,6 +13,8 @@ $r.serial = "$((Get-CimInstance Win32_BIOS).SerialNumber)".Trim()
 # Lenovo keeps the friendly name (e.g. "ThinkPad T14 Gen 1") here
 $r.productVersion = "$((Get-CimInstance Win32_ComputerSystemProduct).Version)".Trim()
 $r.board = "$((Get-CimInstance Win32_BaseBoard).Manufacturer)".Trim()
+# Some makers (Gigabyte, MSI) put the code CeX lists by in the SKU, e.g. "GA63H"
+$r.sku = "$($cs.SystemSKUNumber)".Trim()
 
 # Laptop or desktop? (chassis types 8-14, 30-32 are portable)
 $chassis = @((Get-CimInstance Win32_SystemEnclosure).ChassisTypes)
@@ -42,6 +44,8 @@ $r.gpus = $gpus
 $disp = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBasicDisplayParams | Where-Object { $_.Active } | Select-Object -First 1
 if ($disp -and $disp.MaxHorizontalImageSize -gt 0) {
   $r.screenInches = [math]::Round([math]::Sqrt([math]::Pow($disp.MaxHorizontalImageSize, 2) + [math]::Pow($disp.MaxVerticalImageSize, 2)) / 2.54, 1)
+  # Shape of the screen (16:10 or 16:9): the size is only given in whole cm, so this picks the right size
+  $r.screenAspect = [math]::Round($disp.MaxHorizontalImageSize / [math]::Max(1, $disp.MaxVerticalImageSize), 2)
 }
 
 $os = Get-CimInstance Win32_OperatingSystem
@@ -61,17 +65,31 @@ $ram = (Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity
 if ($ram) { $r.ramGB = [math]::Round($ram / 1GB) } else { $r.ramGB = [math]::Round($cs.TotalPhysicalMemory / 1GB) }
 
 # --- Drives (ignores USB drives, e.g. the stick this runs from) -------------
+# Get-PhysicalDisk can miss a drive (a second M.2 behind some controllers), so every drive
+# Windows knows by any of three names is listed, with Get-PhysicalDisk's details where it has them.
 $disks = @()
-foreach ($d in (Get-PhysicalDisk)) {
-  if ("$($d.BusType)" -eq 'USB') { continue }
+$pds = @(Get-PhysicalDisk)
+$gds = @(Get-Disk)
+$wds = @(Get-CimInstance Win32_DiskDrive)
+$nums = @(@($wds | ForEach-Object { [int]$_.Index }) + @($gds | ForEach-Object { [int]$_.Number }) + @($pds | Where-Object { "$($_.DeviceId)" -match '^\d+$' } | ForEach-Object { [int]$_.DeviceId }) | Sort-Object -Unique)
+foreach ($n in $nums) {
+  $d = $pds | Where-Object { "$($_.DeviceId)" -eq "$n" } | Select-Object -First 1
+  $g = $gds | Where-Object { $_.Number -eq $n } | Select-Object -First 1
+  $w = $wds | Where-Object { $_.Index -eq $n } | Select-Object -First 1
+  $bus = if ($d) { "$($d.BusType)" } elseif ($g) { "$($g.BusType)" } else { "$($w.InterfaceType)" }
+  if ($bus -eq 'USB' -or $bus -eq 'SD' -or $bus -eq 'MMC') { continue }
+  $size = [int64]$(if ($d -and $d.Size) { $d.Size } elseif ($g -and $g.Size) { $g.Size } elseif ($w) { $w.Size } else { 0 })
+  if ($size -le 0) { continue }
+  $name = if ($d) { "$($d.FriendlyName)" } elseif ($g) { "$($g.FriendlyName)" } else { "$($w.Model)" }
+  $type = if ($d -and "$($d.MediaType)" -ne 'Unspecified') { "$($d.MediaType)" } elseif ($bus -eq 'NVMe' -or $name -match 'NVMe|SSD') { 'SSD' } else { "$(if ($d) { $d.MediaType } else { 'Unspecified' })" }
   $wear = $null
-  try { $wear = ($d | Get-StorageReliabilityCounter).Wear } catch {}
+  if ($d) { try { $wear = ($d | Get-StorageReliabilityCounter).Wear } catch {} }
   $disks += [ordered]@{
-    name = "$($d.FriendlyName)"
-    sizeGB = [math]::Round($d.Size / 1000000000)
-    type = "$($d.MediaType)"
-    bus = "$($d.BusType)"
-    health = "$($d.HealthStatus)"
+    name = $name.Trim()
+    sizeGB = [math]::Round($size / 1000000000)
+    type = $type
+    bus = $bus
+    health = $(if ($d) { "$($d.HealthStatus)" } elseif ($g) { "$($g.HealthStatus)" } else { "$($w.Status)" })
     wear = $wear
   }
 }
@@ -243,6 +261,11 @@ $r.fingerprint = [bool](Get-PnpDevice -Class Biometric -PresentOnly)
 $r.optical = [bool](Get-CimInstance Win32_CDROMDrive)
 $r.cardReader = [bool]($pnp | Where-Object { $_.FriendlyName -match 'card reader|SD Host|SDXC|SD Card|MMC' })
 $r.cameras = @($pnp | Where-Object { $_.Class -eq 'Camera' -or $_.Class -eq 'Image' }).Count
+# Mice plugged in (USB / Bluetooth / wireless dongle). Leaves out the built-in PS/2 port entry
+# and touchpads, so a desktop only gets the mouse test when there's really a mouse.
+# Keyboards plugged in (same idea: not the built-in PS/2 port entry)
+$r.keyboards = @(Get-CimInstance Win32_Keyboard | Where-Object { "$($_.PNPDeviceID)" -match '^(HID|USB|BTH)' } | ForEach-Object { "$($_.Name)" }).Count
+$r.mice = @(Get-CimInstance Win32_PointingDevice | Where-Object { "$($_.PNPDeviceID)" -match '^(HID|USB|BTH)' -and "$($_.Name)$($_.Description)" -notmatch 'touch ?pad|precision|trackpad|pen|digitizer' } | ForEach-Object { "$($_.Name)" }).Count
 
 # --- User accounts left on the machine --------------------------------------
 $skip = @('Public', 'Default', 'Default User', 'All Users')

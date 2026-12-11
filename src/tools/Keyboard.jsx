@@ -44,6 +44,33 @@ const LAYOUTS = {
   full: [{ units: 15, rows: FULL_MAIN }, { units: 3, rows: FULL_NAV }, { units: 4, rows: FULL_PAD }]
 };
 
+// Keys are placed on one exact grid (in key widths), so every row lines up at both ends
+// whatever the number of keys. Keys that span two rows (Enter, number pad + and Enter) are one key.
+const KGAP = 6;
+const ROW_H = (ri) => (ri === 0 ? 32 : 48);
+const blockHeight = (rows) => rows.reduce((a, _, ri) => a + ROW_H(ri), 0) + (rows.length - 1) * KGAP;
+function placeKeys(block) {
+  const out = []; let y = 0;
+  const fnScale = (row) => { const sum = row.reduce((a, k) => a + k[3], 0); return sum < block.units ? block.units / sum : 1; };
+  block.rows.forEach((row, ri) => {
+    let x = 0; const sc = ri === 0 ? fnScale(row) : 1;
+    row.forEach(([code, top, text, w0, part], ki) => {
+      const w = w0 * sc;
+      if (code && part === 'top') {
+        // Find its bottom half in the next row
+        let bx = 0; let bot = null;
+        (block.rows[ri + 1] || []).forEach((k2) => { if (!bot && k2[0] === code && k2[4] === 'bot') bot = { x: bx, w: k2[3] }; bx += k2[3]; });
+        const h = ROW_H(ri) + KGAP + ROW_H(ri + 1);
+        if (bot && (Math.abs(bot.x - x) > 0.01 || Math.abs(bot.w - w) > 0.01)) out.push({ key: code + ri, code, top, text, x, w, y, h, notch: bot.x - x, topH: ROW_H(ri) });
+        else out.push({ key: code + ri, code, top, text, x, w, y, h });
+      } else if (code && part !== 'bot') out.push({ key: code + ri + '-' + ki, code, top, text, x, w, y, h: ROW_H(ri), fn: ri === 0 });
+      x += w;
+    });
+    y += ROW_H(ri) + KGAP;
+  });
+  return out;
+}
+
 // Separate keyboards (Hub): not every one has a number pad, nav keys or F-keys.
 // Each part can be switched off with one click; pressing any of its keys switches it back on.
 const PARTS = [['pad', 'Number pad'], ['nav', 'Nav + arrows'], ['fkeys', 'F-keys']];
@@ -124,30 +151,28 @@ export default function Keyboard({ isMac, full, report }) {
       <div style={{ overflowX: 'auto' }}>
         <div className={"kb-blocks" + (full ? " kb-full" : "")} style={{ minWidth: full ? 860 : blocks.length > 1 ? 900 : 760, gap: full ? 12 : 16 }}>
           {blocks.map((block, bi) => (
-            <div className="kb" key={bi} style={{ flex: `${block.units} 1 0`, minWidth: 0, opacity: block.optional && !padUsed ? 0.45 : 1 }} title={block.optional && !padUsed ? 'Number pad: only counted once you press one of its keys' : undefined}>
-              {block.rows.map((row, ri) => (
-                <div className="kb-row" key={ri}>
-                  {row.map(([code, top, text, w, part], ki) => {
-                    if (!code) return <span key={'gap' + ki} className={'k-gap' + (ri === 0 ? ' fn' : '')} style={{ flex: `${w} 1 0` }} />;
-                    const on = !!pressed[code];
-                    const cls = ['k', ri === 0 ? 'fn' : '', on ? 'on' : '', part === 'top' ? 'enter-top' : '', part === 'bot' ? 'enter-bot' : ''].join(' ');
-                    return (
-                      <button
-                        type="button"
-                        key={code + ki}
-                        className={cls}
-                        style={{ flex: `${w} 1 0` }}
-                        aria-pressed={on}
-                        aria-label={(text || code) + (on ? ' registered' : ' not pressed')}
-                        onClick={() => setPressed((p) => ({ ...p, [code]: !p[code] }))}
-                      >
-                        <span className="top">{top}</span>
-                        <span className="main">{label(code, text)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+            <div className="kb" key={bi} style={{ flex: `${block.units} 1 0`, minWidth: 0, height: blockHeight(block.rows), opacity: block.optional && !padUsed ? 0.45 : 1 }} title={block.optional && !padUsed ? 'Number pad: only counted once you press one of its keys' : undefined}>
+              {placeKeys(block).map((k) => {
+                const on = !!pressed[k.code];
+                const style = { left: `calc(${(k.x / block.units) * 100}% + ${KGAP / 2}px)`, width: `calc(${(k.w / block.units) * 100}% - ${KGAP}px)`, top: k.y, height: k.h };
+                const press = () => setPressed((p) => ({ ...p, [k.code]: !p[k.code] }));
+                // ISO Enter: one L-shaped key across two rows
+                if (k.notch) {
+                  const W = 100; const nx = (k.notch / k.w) * W; const H = k.h; const t = k.topH;
+                  return (
+                    <button key={k.key} type="button" className={'k k-shape' + (on ? ' on' : '')} style={style} aria-pressed={on} aria-label={'Enter' + (on ? ' registered' : ' not pressed')} onClick={press}>
+                      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"><path d={`M1 1 H${W - 1} V${H - 1} H${nx + 1} V${t} H1 Z`} vectorEffect="non-scaling-stroke" /></svg>
+                      <span className="main">Enter</span>
+                    </button>
+                  );
+                }
+                return (
+                  <button key={k.key} type="button" className={['k', k.fn ? 'fn' : '', on ? 'on' : '', k.w <= 1.01 && String(k.text || '').length > 3 ? 'tight' : ''].join(' ')} style={style} aria-pressed={on} aria-label={(k.text || k.code) + (on ? ' registered' : ' not pressed')} onClick={press}>
+                    <span className="top">{k.top}</span>
+                    <span className="main">{label(k.code, k.text)}</span>
+                  </button>
+                );
+              })}
             </div>
           ))}
         </div>

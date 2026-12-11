@@ -26,7 +26,7 @@ export const SETTINGS = {
   storageTolerance: 0.08 // 8% either way when comparing drive size to the listing
 };
 
-const CPU_RE = /\b(a1[5-9]\s*(?:pro|bionic)?|apple\s*a1[5-9](?:\s*pro)?|i[3579]-?\s?\d{4,5}[a-z0-9]*|ryzen\s*\d\s*(?:pro\s*)?\d{4}[a-z0-9]*|apple\s*m[1-9](?:\s*(?:pro|max|ultra))?|m[1-9](?:\s*(?:pro|max|ultra))?|celeron\s*\w+|pentium\s*\w+|core\s*ultra\s*\d\s*\d{3}[a-z]*)\b/i;
+const CPU_RE = /\b(a1[5-9]\s*(?:pro|bionic)?|apple\s*a1[5-9](?:\s*pro)?|i[3579]-?\s?\d{4,5}[a-z0-9]*|ryzen\s*(?:ai\s*)?\d\s*(?:pro\s*|hx\s*)?\d{3,4}[a-z0-9]*|apple\s*m[1-9](?:\s*(?:pro|max|ultra))?|m[1-9](?:\s*(?:pro|max|ultra))?|celeron\s*\w+|pentium\s*\w+|core\s*ultra\s*\d\s*\d{3}[a-z]*)\b/i;
 
 // Reads a CeX-style listing title, e.g.
 // "Dell Latitude 5420/i5-1145G7/16GB Ram/256GB SSD/14"/W10/B"
@@ -35,7 +35,10 @@ export function parseListing(text) {
   if (!t) return null;
   const ram = t.match(/(\d+)\s*GB\s*(?:(?:LP)?DDR\d\w*|RAM)/i);
   const sto = t.match(/(\d+(?:\.\d+)?)\s*(GB|TB)\s*(SSD|HDD|eMMC|NVMe|M\.2|Flash)/i);
-  const cpu = t.match(CPU_RE);
+  // The processor comes after the model name ("Gigabyte A16 …/Ryz 7 260/…": A16 is the model, not Apple's chip).
+  // CeX also writes Ryzen as "Ryz".
+  const cpuText = t.replace(/\bryz\b/gi, 'Ryzen');
+  const cpu = (t.includes('/') ? cpuText.split('/').slice(1).join('/') : cpuText).match(CPU_RE) || cpuText.match(CPU_RE);
   const gpu = t.match(/\b((?:RTX|GTX|RX|Arc)\s?[A-Z]?\d{3,4}(?:\s?(?:Ti|Super|XT|XTX))?)\b/i);
   const parts = t.split('/').map((s) => s.trim());
   const grade = /^[A-C]$/i.test(parts[parts.length - 1] || '') ? parts[parts.length - 1].toUpperCase() : null;
@@ -115,6 +118,13 @@ export function shortCpu(name) {
   return m ? m[1].replace(/^apple\s*/i, '') : String(name || '').replace(/\(R\)|\(TM\)|CPU|@.*$/gi, '').replace(/\s+/g, ' ').trim();
 }
 
+// Every internal drive, biggest first, as CeX writes them: "1TB SSD + 512GB SSD"
+export function storageText(info) {
+  const disks = (info.disks || []).filter((d) => d.sizeGB > 0).sort((a, b) => b.sizeGB - a.sizeGB);
+  return disks.map((d) => `${storageLabel(d.sizeGB)} ${/hdd/i.test(d.type || '') ? 'HDD' : 'SSD'}`).join(' + ') || null;
+}
+export const totalStorageGB = (info) => (info.disks || []).reduce((a, d) => a + (d.sizeGB || 0), 0);
+
 export function mainDisk(info) {
   const disks = (info.disks || []).filter((d) => d.sizeGB > 0);
   return disks.sort((a, b) => b.sizeGB - a.sizeGB)[0] || null;
@@ -178,6 +188,9 @@ export function machineName(info, deviceType) {
     .replace(new RegExp('\\b' + brand + '\\b', 'gi'), '')
     .replace(/\s+/g, ' ')
     .trim();
+  // Gigabyte: CeX lists by the code in the SKU ("A16 3VH", SKU "GA63H…" -> "A16 GA63H")
+  const code = brand === 'Gigabyte' && (String(info.sku || '').toUpperCase().match(/\b(G[A-Z]\d{2}[A-Z]?)/) || [])[1];
+  if (code && !model.toUpperCase().includes(code)) model = [model.split(' ')[0], code].filter(Boolean).join(' ');
   // Drop repeated words ("G814FP G814FP" -> "G814FP")
   const seen = new Set();
   model = model.split(' ').filter((w) => { const k = w.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).join(' ');
@@ -210,9 +223,14 @@ function osLabel(info) {
 // Snaps the measured screen size to the sizes CeX lists (14", 15.6", 16", 17.3"...).
 // Windows' measurement is a bit rough, so e.g. 15.3 becomes 15 and 15.5 becomes 15.6.
 const SCREEN_SIZES = [10, 10.1, 11, 11.6, 12, 12.5, 13, 13.3, 13.5, 13.6, 14, 14.5, 15, 15.6, 16, 17, 17.3, 18];
-export function screenSize(inches) {
+// Windows only gives the screen in whole cm, so 16" can read as 15.7". The shape settles it:
+// 16:10 screens come in 14 / 16 / 18", 16:9 ones in 15.6 / 17.3".
+const SIZES_1610 = [10.1, 12.4, 13.3, 13.4, 14, 14.5, 16, 18];
+const SIZES_169 = [10.1, 11.6, 12.5, 13.3, 14, 15.6, 16.1, 17.3, 18];
+export function screenSize(inches, aspect) {
   if (!inches) return null;
-  return SCREEN_SIZES.reduce((best, s) => (Math.abs(s - inches) < Math.abs(best - inches) - 0.001 ? s : best), SCREEN_SIZES[0]);
+  const list = aspect && Math.abs(aspect - 1.6) < 0.06 ? SIZES_1610 : aspect && Math.abs(aspect - 1.78) < 0.06 ? SIZES_169 : SCREEN_SIZES;
+  return list.reduce((best, s) => (Math.abs(s - inches) < Math.abs(best - inches) - 0.001 ? s : best), list[0]);
 }
 
 export function cexTitle(info, deviceType, opts = {}) {
@@ -255,14 +273,14 @@ export function cexTitle(info, deviceType, opts = {}) {
   const custom = isCustomBuild(info, deviceType);
   // Refresh rate only shown when it's above a normal 60Hz screen
   const hz = info.maxRefresh && info.maxRefresh >= 90 ? `${info.maxRefresh}Hz` : '';
-  const screen = laptop && info.screenInches ? `${screenSize(info.screenInches)}"${hz}` : null;
+  const screen = laptop && info.screenInches ? `${screenSize(info.screenInches, info.screenAspect)}"${hz}` : null;
   // Custom PCs show the memory type (32GB DDR4), everything else 32GB RAM
   const ram = info.ramGB ? `${info.ramGB}GB ${custom && info.ramType ? info.ramType : 'RAM'}` : null;
   return [
     machineName(info, deviceType),
     shortCpu(info.cpu),
     ram,
-    d ? `${storageLabel(d.sizeGB)} ${/hdd/i.test(d.type || '') ? 'HDD' : 'SSD'}` : null,
+    storageText(info),
     gpuLabel(info),
     screen,
     osLabel(info)
@@ -297,7 +315,8 @@ export function specCheck(info, expected, deviceType) {
   if (expected.ramGB && info.ramGB && expected.ramGB !== info.ramGB) problems.push(`RAM ${info.ramGB}GB, listing says ${expected.ramGB}GB`);
   const d = mainDisk(info);
   if (expected.storageGB && d) {
-    const diff = Math.abs(d.sizeGB - expected.storageGB) / expected.storageGB;
+    // Matches if the main drive or all the drives together make the listed size
+    const diff = Math.min(Math.abs(d.sizeGB - expected.storageGB), Math.abs(totalStorageGB(info) - expected.storageGB)) / expected.storageGB;
     if (diff > SETTINGS.storageTolerance) problems.push(`Storage ${d.sizeGB}GB, listing says ${expected.storageGB}GB`);
   }
   if (expected.cpu && info.cpu && !norm(info.cpu).includes(norm(expected.cpu).replace(/^apple/, ''))) {
@@ -318,11 +337,22 @@ export function evaluate(deviceType, info, expected) {
 
   // Rules that don't need the scan
   r.m29 = { status: 'na', detail: 'An operating system is installed' };
+  if (!isDesktop) r.m34 = { status: 'na', detail: 'Laptop: the trackpad test covers it' };
+  if (!isDesktop) r.m35 = { status: 'na', detail: 'Laptop: its own keyboard is tested' };
   if (!isMac) r.v6 = { status: 'na', detail: 'Not a Mac' };
   if (isDesktop) {
     r.m12 = { status: 'na', detail: 'Desktop: no trackpad' };
     r.m24 = { status: 'na', detail: 'Desktop: no battery' };
     r.m31 = { status: 'na', detail: 'Desktop: no battery' };
+    // A desktop has no built-in keyboard, screen, speakers, mic or camera: those are separate
+    // items with their own tests on the Hub
+    r.m13 = { status: 'na', detail: 'Desktop: no built-in fingerprint reader' };
+    r.m14 = { status: 'na', detail: 'Desktop: no built-in keyboard' };
+    r.m15 = { status: 'na', detail: 'Desktop: no built-in screen' };
+    r.m16 = { status: 'na', detail: 'Desktop: no built-in screen' };
+    r.m18 = { status: 'na', detail: 'Desktop: no built-in speakers' };
+    r.m19 = { status: 'na', detail: 'Desktop: no built-in camera' };
+    r.m20 = { status: 'na', detail: 'Desktop: no built-in microphone' };
   }
   if (isMac) {
     r.m4 = { status: 'na', detail: 'Mac: no licence key' };
@@ -442,6 +472,9 @@ export function evaluate(deviceType, info, expected) {
     r.m25 = { status: 'na', detail: 'No disc drive' };
   }
   if (info.cameras === 0) r.m19 = { status: 'na', detail: 'No camera on this machine' };
+  // Mouse: only on a desktop that has one plugged in (laptops use the trackpad test)
+  if (isDesktop && !info.keyboards) r.m35 = { status: 'na', detail: 'No keyboard plugged in (plug one in and Re-scan to test it)' };
+  if (isDesktop && !info.mice) r.m34 = { status: 'na', detail: 'No mouse plugged in (plug one in and Re-scan to test it)' };
   if (info.cardReader === false) r.m22 = { status: 'na', detail: 'No memory card reader on this machine' };
 
   // Crash history, shown on the stress test

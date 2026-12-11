@@ -34,4 +34,10 @@ $out.ethernet = [ordered]@{ present = ($eth.Count -gt 0); up = [bool]($eth | Whe
 $jack = @(Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.Status -eq 'OK' -and "$($_.FriendlyName)" -match 'Headphone|Headset|Earphone|Line Out|Casque|Kopfh' })
 $out.audio = @($jack | ForEach-Object { "$($_.FriendlyName)" })
 
+# Disc drives: whether a disc is in and readable (the disc checks watch this change)
+$out.discs = @(Get-CimInstance Win32_CDROMDrive | ForEach-Object {
+  $vol = $null
+  if ($_.Drive) { $vol = Get-Volume -DriveLetter ("$($_.Drive)".TrimEnd(':')) -ErrorAction SilentlyContinue }
+  [ordered]@{ name = "$($_.Name)"; drive = "$($_.Drive)"; loaded = [bool]$_.MediaLoaded; label = "$($_.VolumeName)"; sizeMB = $(if ($vol) { [math]::Round($vol.Size / 1MB) } else { 0 }) }
+})
 $out | ConvertTo-Json -Depth 4 -Compress

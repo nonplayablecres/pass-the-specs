@@ -120,6 +120,21 @@ export default function Drain({ report }) {
           {phase === 'done' ? '↻ RUN AGAIN' : '▶ START DRAIN TEST (ABOUT 35 SECONDS)'}
         </button>
       )}
+      {result && result.hours && result.status && (() => {
+        // A plain verdict on how long it lasts sitting idle: GOOD 4h+ · OK 2–4h · WEAK 1–2h · BAD under 1h
+        const h = result.hours;
+        const v = h >= 4 ? ['GOOD', 'ok', 'Lasts well: normal for this kind of laptop.'] : h >= 2 ? ['OK', 'meh', 'Fine for use on the go, a bit short of new.'] : h >= SETTINGS.drainMinHours ? ['WEAK', 'meh', 'Worn: worth mentioning, still passes.'] : ['BAD', 'bad', 'Runs down too fast: fails.'];
+        return (
+          <div className={'drain-verdict ' + v[1]} role="status">
+            <div className="drain-head"><b>BATTERY · {v[0]}</b><span>{fmtH(h)} sitting idle</span></div>
+            <div className="drain-scale" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, (h / 8) * 100)}%` }} />
+              <span style={{ left: '12.5%' }}>1h</span><span style={{ left: '25%' }}>2h</span><span style={{ left: '50%' }}>4h</span><span style={{ left: '100%' }}>8h+</span>
+            </div>
+            <span className="drain-why">{v[2]}</span>
+          </div>
+        );
+      })()}
       {result && <div className={result.status === 'fail' ? 'warn' : 'hint'}>{result.status === 'pass' ? '✓ ' : result.status === 'fail' ? '✕ ' : ''}{result.text}</div>}
     </div>
   );

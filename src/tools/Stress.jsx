@@ -195,7 +195,7 @@ export default function Stress({ report, info }) {
     <div className="tool">
       <div className="tool-top">
         <span>{threads} THREADS · {secs} SECONDS · CPU + GRAPHICS + MEMORY</span>
-        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{phase === 'ready' ? '--' : `${String(elapsed).padStart(2, '0')}/${secs}`}</span>
+        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{phase === 'ready' ? '--' : phase === 'done' ? 'DONE' : `${String(elapsed).padStart(2, '0')}/${secs}`}</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
         {/* Once the test hands the graphics back, the canvas would show a broken-picture icon: hide it */}
@@ -208,7 +208,7 @@ export default function Stress({ report, info }) {
             {Array.from({ length: secs }, (_, i) => <span key={i} style={{ height: cpu[i] ? `${Math.max(4, (cpu[i] / max) * 100)}%` : 2 }} />)}
           </div>
           <div className="stats">
-            <span className="stat"><small>TIME</small><b>{phase === 'ready' ? '—' : `${elapsed} / ${secs} s`}</b></span>
+            <span className="stat"><small>TIME</small><b>{phase === 'ready' ? '—' : phase === 'done' ? `${secs} s ✓` : `${elapsed} / ${secs} s`}</b></span>
             <span className="stat"><small>GRAPHICS</small><b>{phase === 'ready' ? '—' : `${fps} fps`}</b></span>
             <span className="stat"><small>STUTTERS</small><b style={{ color: phase === 'ready' ? undefined : hitches > 5 ? 'var(--amber)' : 'var(--green-text)' }}>{phase === 'ready' ? '—' : hitches}</b></span>
           </div>

@@ -21,16 +21,20 @@ async function loadDrives() {
   }
 }
 
+// The laptop / desktop's own drives: the one it starts from plus any other fitted inside
+// (a second M.2 or SATA drive). USB sticks and card readers are left out.
+const isInternal = (d) => d.boot || !/usb|sd|mmc|1394|virtual|file backed/i.test(String(d.bus || ''));
+
 const mbs = (v) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(2)} GB/s` : `${Math.round(v)} MB/s`);
 const dur = (s) => (s == null ? '' : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : s > 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} sec`);
 
 function Picker({ drives, picked, onPick, own }) {
   // own: the laptop app testing its own drive, so show this machine's drive(s) only
-  const others = drives.filter((d) => (own ? d.boot : !d.boot));
+  const others = drives.filter((d) => (own ? isInternal(d) : !d.boot));
   const hidden = drives.length - others.length;
   return (
     <div className="picker">
-      <span className="eyebrow">{own ? 'This machine’s drive' : 'Drive to test'}</span>
+      <span className="eyebrow">{own ? (others.length > 1 ? `This machine’s ${others.length} drives · speed test: pick one` : 'This machine’s drive') : 'Drive to test'}</span>
       {others.length === 0 && own && <div className="hint">Couldn’t find this machine’s drive. Press Refresh.</div>}
       {others.length === 0 && !own && <div className="hint">No other drive found. Connect it (SATA cable, M.2 slot or a USB adapter), then press Refresh.</div>}
       <div className="drive-list">
@@ -45,6 +49,37 @@ function Picker({ drives, picked, onPick, own }) {
         <button type="button" className="link-btn" onClick={loadDrives}>↻ Refresh</button>
         {hidden && !own ? ' · This computer’s own drive is hidden.' : ''}
       </span>
+    </div>
+  );
+}
+
+// Every internal drive's health at once (the laptop app): one fault on any drive fails the check
+function OwnHealth({ drives, report, speedRef }) {
+  const key = drives.map((d) => d.number).join(',');
+  useEffect(() => {
+    const js = drives.map((d) => ({ d, h: judgeHealth(d) }));
+    const bad = js.filter((x) => x.h.status === 'fail');
+    const known = js.filter((x) => x.h.status === 'pass');
+    const name = (d) => `${sizeLabel(d.sizeBytes)} ${KIND_NAME[driveKind(d)]}`;
+    const healthDetail = bad.length ? bad.map((x) => `${name(x.d)}: ${x.h.bad.join(', ')}`).join(' · ') : known.length ? `${known.length === drives.length ? (drives.length > 1 ? `All ${drives.length} drives healthy` : 'Healthy') : `${known.length} of ${drives.length} drives healthy`}` : '';
+    if (!bad.length && !known.length) return;
+    speedRef.current = { ...speedRef.current, health: { status: bad.length ? 'fail' : 'pass', detail: healthDetail } };
+    const all = Object.values(speedRef.current);
+    report(all.some((p) => p.status === 'fail') ? 'fail' : 'pass', all.map((p) => p.detail).filter(Boolean).join(' · '));
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (drives.length < 2) return <Health d={drives[0]} report={() => {}} />;
+  return (
+    <div className="own-drives">
+      {drives.map((d) => {
+        const h = judgeHealth(d);
+        return (
+          <div key={d.number} className={'own-drive ' + h.status}>
+            <b>{h.status === 'pass' ? '✓' : h.status === 'fail' ? '✕' : '?'}</b>
+            <span className="own-name">{d.model}<small>{sizeLabel(d.sizeBytes)} · {KIND_NAME[driveKind(d)]}{d.boot ? ' · starts Windows' : ''}</small></span>
+            <span className="own-info">{h.status === 'fail' ? h.bad.join(' · ') : h.status === 'pass' ? ['Healthy', ...h.info].join(' · ') : 'No health report from this drive'}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -332,18 +367,20 @@ export default function Drive({ step, report: reportStep, model, setModel }) {
 
   const d = s.drives.find((x) => x.number === s.picked);
   const own = step === 'own';
-  const candidates = s.drives.filter((x) => (own ? x.boot : !x.boot));
+  const candidates = s.drives.filter((x) => (own ? isInternal(x) : !x.boot));
   const pick = (drive) => {
     setState({ picked: drive.number });
     // Fill in the model for the CeX listing, unless the tester typed their own
     if (setModel && (!String(model || '').trim() || model === autoModel)) { autoModel = driveModel(drive); setModel(autoModel); }
   };
-  // Only one drive plugged in: pick it straight away
-  if (!d && candidates.length === 1) setTimeout(() => { if (state.picked == null) pick(candidates[0]); }, 0);
+  // Only one drive plugged in (or this machine's own drives): pick it straight away
+  const first = own ? candidates.find((x) => x.boot) || candidates[0] : candidates.length === 1 ? candidates[0] : null;
+  if (!d && first) setTimeout(() => { if (state.picked == null) pick(first); }, 0);
   return (
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Picker drives={s.drives} picked={s.picked} onPick={pick} own={own} />
-      {d && (step === 'health' || own) && <Health d={d} report={report} />}
+      {d && step === 'health' && <Health d={d} report={report} />}
+      {own && candidates.length > 0 && <OwnHealth drives={candidates} report={reportStep} speedRef={parts} />}
       {d && own && <Speed d={d} report={report} />}
       {d && step !== 'health' && shell && older(shell, '0.1.18') && <div className="warn">This test needs the newest app (v0.1.18 or later). Download it once from the latest release, then it keeps itself up to date.</div>}
       {d && step === 'scan' && !(shell && older(shell, '0.1.18')) && (typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)

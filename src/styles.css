@@ -1156,7 +1156,7 @@ button.badge.on { background: var(--red); }
 .linked-x:hover { color: var(--text); background: #232327; }
 /* Keyboard: soft green once a key works, rounded keys */
 .k { border-radius: 6px; background: #1f1f23; border-color: #2e2e33; color: #a1a1aa; }
-.k.on { color: #86efac; background: rgba(22, 163, 74, 0.16); border-color: rgba(34, 197, 94, 0.45); animation: none; }
+.k.on { color: #86efac; background: rgba(22, 163, 74, 0.16); border-color: rgba(34, 197, 94, 0.45); animation: keypop 320ms var(--ease); }
 /* Stress test: calmer bars */
 .stress-bars { gap: 4px; padding: 10px; background: #141416; border: 1px solid #232327; border-radius: 8px; }
 .stress-bars span { border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #ef4444, #b91c1c); }
@@ -1226,3 +1226,63 @@ button.badge.on { background: var(--red); }
 .which-chip { height: 38px; padding: 0 14px; border-radius: 6px; font-size: 13px; font-weight: 700; background: #19191c; border: 1px solid #2c2c33; color: #d4d4d8; }
 .which-chip:hover:not(.on) { border-color: var(--line-strong); }
 .which-chip.on { background: #f4f4f5; border-color: #f4f4f5; color: #111; }
+
+/* Keyboard: every key placed on one grid */
+.kb { position: relative; display: block; }
+.kb .k { position: absolute; margin: 0; }
+.kb .k.k-shape { background: none; border: 0; padding: 0; }
+.k-shape svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.k-shape path { fill: #1f1f23; stroke: #2e2e33; stroke-width: 1; stroke-linejoin: round; transition: fill var(--t-fast), stroke var(--t-fast); }
+.k-shape.on path { fill: #12351f; stroke: rgba(34, 197, 94, 0.45); }
+.k-shape .main { position: absolute; left: 8px; bottom: 4px; }
+.k-shape.on { color: #86efac; }
+@keyframes keypop { 0% { transform: scale(0.92); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); } 55% { transform: scale(1.04); box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+@media (prefers-reduced-motion: reduce) { .k.on { animation: none; } }
+/* Battery drain: plain verdict */
+.drain-verdict { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; border-radius: 8px; background: #141416; border: 1px solid #2e2e33; border-left: 4px solid var(--green); }
+.drain-verdict.meh { border-left-color: var(--amber); }
+.drain-verdict.bad { border-left-color: var(--red); }
+.drain-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.drain-head b { font-family: var(--display); font-size: 28px; line-height: 28px; letter-spacing: 1px; color: var(--green-text); }
+.drain-verdict.meh .drain-head b { color: var(--amber); }
+.drain-verdict.bad .drain-head b { color: var(--red-text); }
+.drain-head span { font-size: 15px; font-weight: 700; color: var(--text); }
+.drain-scale { position: relative; height: 10px; border-radius: 5px; background: #26262b; margin-bottom: 16px; }
+.drain-scale i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--green); }
+.drain-verdict.meh .drain-scale i { background: var(--amber); }
+.drain-verdict.bad .drain-scale i { background: var(--red); }
+.drain-scale span { position: absolute; top: 14px; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
+.drain-scale span:last-child { transform: translateX(-100%); }
+.drain-why { font-size: 13px; color: var(--text-2); }
+.cam-list { display: flex; flex-direction: column; gap: 6px; width: 260px; }
+.cam-list-title { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: var(--muted); }
+.cam-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border-radius: 6px; text-align: left; background: #19191c; border: 1px solid #2c2c33; color: #d4d4d8; }
+.cam-pick b { font-size: 13px; font-weight: 700; }
+.cam-pick span { font-size: 12px; color: var(--muted); }
+.cam-pick.on { background: #f4f4f5; border-color: #f4f4f5; color: #111; }
+.cam-pick.on span { color: #52525b; }
+.cam-list-note { font-size: 12px; line-height: 18px; color: var(--muted); }
+.kb .k .main { white-space: nowrap; }
+.kb .k.tight { padding: 4px 4px; }
+.kb .k.tight .main { font-size: 10px; letter-spacing: 0; }
+.own-drives { display: flex; flex-direction: column; gap: 6px; }
+.own-drive { display: grid; grid-template-columns: 24px minmax(0, 260px) 1fr; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 6px; background: #141416; border: 1px solid #2e2e33; font-size: 13px; }
+.own-drive > b { font-size: 16px; color: var(--muted); }
+.own-drive.pass > b { color: var(--green-text); }
+.own-drive.fail { border-color: rgba(239, 68, 68, 0.5); }
+.own-drive.fail > b, .own-drive.fail .own-info { color: var(--red-text); }
+.own-name { display: flex; flex-direction: column; font-weight: 700; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.own-name small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.own-info { color: var(--text-2); }
+/* Disc drive checks */
+.disc-tool { display: flex; flex-direction: column; gap: 12px; }
+.disc-state { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: var(--muted); }
+.disc-state.on { color: var(--green-text); }
+.disc-row { display: flex; align-items: center; gap: 20px; padding: 16px 20px; border-radius: 8px; background: #141416; border: 1px solid #2e2e33; }
+.disc-row.ok { border-color: rgba(34, 197, 94, 0.45); }
+.disc-dots { display: flex; gap: 8px; }
+.disc-dots i { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-weight: 800; font-size: 15px; background: #1c1c20; border: 2px solid #3a3a40; color: var(--muted); transition: background var(--t-fast), border-color var(--t-fast); }
+.disc-dots i.on { background: #12351f; border-color: #22c55e; color: #86efac; animation: keypop 320ms var(--ease); }
+.disc-big { font-size: 28px; font-weight: 800; color: var(--muted); }
+.disc-row.ok .disc-big { color: var(--green-text); }
+.disc-note { font-size: 14px; line-height: 20px; color: var(--text-2); }
