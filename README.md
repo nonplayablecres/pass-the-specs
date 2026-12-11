@@ -11,7 +11,7 @@ CeX device tester. Two apps that work together:
 
 | File | For |
 |---|---|
-| **PassTheSpecs-USB-stick.zip** | The USB stick. Extract it onto the stick: Windows app, Mac app, **Start on Mac** and the Mac guide, ready to go. |
+| **PassTheSpecs-USB-stick.zip** | The USB stick. Extract it onto the stick: **Start on Windows**, **Start on Mac** and **READ ME FIRST** at the top, the app tucked away in **App files**. |
 | **PassTheSpecsHub-Windows.zip** | The hub PC. Extract it, open **Pass the Specs Hub.exe**. |
 | PassTheSpecs-Windows.zip | The laptop / desktop app on its own (if you’re not using the stick). |
 | PassTheSpecs-Mac.zip | The Mac app on its own (see the Mac guide). |
@@ -25,13 +25,14 @@ CeX device tester. Two apps that work together:
 3. For iPhones over USB: install the free **Apple Devices** app from the Microsoft Store.
 
 **USB stick (once)**
-1. Download **PassTheSpecs-USB-stick.zip** › right-click › **Extract All…** › **Browse…** › the USB stick › **Extract**.
+1. Download **PassTheSpecs-USB-stick.zip** › right-click › **Extract All…** › **Browse…** › the USB stick itself › untick nothing › **Extract**. Replacing an older stick? Delete its old **Pass the Specs** folder first (plug it into the hub before, so any waiting reports are picked up).
 2. Plug the stick into the hub PC (hub app open) for 20 seconds: it adds the hub’s code, so everything run from the stick links to the hub by itself.
 
 ## Testing
 
-- **Windows laptop / desktop:** stick › **Pass the Specs** › **Pass the Specs.exe**.
-- **Mac:** stick › **Pass the Specs** › double-click **Start on Mac** (no stick: the Terminal line on the download page).
+- **Windows laptop / desktop:** stick › double-click **Start on Windows**.
+- **Mac:** stick › double-click **Start on Mac** (no stick: the Terminal line on the download page).
+- Saved reports and PDFs are in **Reports** at the top of the stick.
 - **Phones:** on the hub pick **Phone / tablet**, then plug it in (Android or iPhone) or scan the QR code with an iPhone.
 - **Finish:** pick the grade, type the test order, press **SAVE + SEND TO HUB** (laptops) or **SAVE REPORT** (hub). Not linked? Type the hub code on the result page. No internet? The report waits on the stick until it’s plugged into the hub.
 

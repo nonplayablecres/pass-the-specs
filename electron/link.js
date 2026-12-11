@@ -200,8 +200,10 @@ function importFromSticks(resultsDir, onResult, only) {
   const roots = only ? [...only] : stickRoots();
   let count = 0;
   for (const root of roots) {
+    // The stick's top, and two folders down ("App files/pts-for-hub", or the stick unzipped into a folder)
     const places = [path.join(root, STICK_FOLDER)];
-    try { for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) places.push(path.join(root, d.name, STICK_FOLDER)); } catch { /* unreadable */ }
+    const sub = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory() && !x.name.startsWith('.') && x.name !== STICK_FOLDER).map((x) => path.join(d, x.name)); } catch { return []; } };
+    for (const d of sub(root)) { places.push(path.join(d, STICK_FOLDER)); for (const e of sub(d)) places.push(path.join(e, STICK_FOLDER)); }
     for (const dir of places) {
       let files = [];
       try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { continue; }

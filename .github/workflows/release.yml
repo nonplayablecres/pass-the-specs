@@ -1,5 +1,5 @@
 # Builds the apps on GitHub's computers and publishes a Release with:
-#   PassTheSpecs-USB-stick.zip  everything for the USB stick (Windows app, Mac app, Start on Mac, guide)
+#   PassTheSpecs-USB-stick.zip  everything for the USB stick: Start on Windows / Start on Mac at the top, the rest in App files
 #   PassTheSpecsHub-Windows.zip the hub (main PC)
 #   PassTheSpecs-Windows.zip    the laptop / desktop app on its own
 #   PassTheSpecs-Mac.zip        the Mac app on its own
@@ -171,11 +171,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Everything for the USB stick in one zip: extract it onto the stick and it's ready.
-      #   Pass the Specs/            Windows app (double-click "Pass the Specs.exe")
-      #     PassTheSpecs-Mac.zip     the Mac app, kept zipped (unzipping on Windows breaks Mac apps)
-      #     Start on Mac.command     double-click on a Mac: copies the app over and opens it
-      #     READ ME FIRST - Mac.html the one-page guide
-      #     pts-for-hub/             the hub's code lands here; reports wait here if the hub's out of reach
+      # Only what staff need is at the top; everything else is tucked away:
+      #   Start on Windows.cmd        double-click on a Windows laptop (opens App files/Windows)
+      #   Start on Mac.command        double-click on a Mac: copies the app over and opens it
+      #   READ ME FIRST.html          the one-page guide (Windows + Mac)
+      #   Reports/                    made by the app: every saved report + PDF
+      #   App files/Windows/          the Windows app
+      #   App files/Mac/              the Mac app, kept zipped (unzipping on Windows breaks Mac apps)
+      #   App files/pts-for-hub/      the hub's code; reports wait here if the hub's out of reach
       - name: Make the USB stick zip
         env:
           GH_TOKEN: ${{ github.token }}
@@ -183,14 +186,15 @@ jobs:
           TAG="${{ needs.version.outputs.tag }}"
           mkdir -p dl stick-out
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dl --pattern 'PassTheSpecs-Windows.zip' --pattern 'PassTheSpecs-Mac.zip'
-          (cd stick-out && unzip -q ../dl/PassTheSpecs-Windows.zip)
-          DIR="stick-out/Pass the Specs"
-          test -f "$DIR/Pass the Specs.exe"
-          cp dl/PassTheSpecs-Mac.zip "$DIR/"
-          cp "stick/Start on Mac.command" "$DIR/" && chmod +x "$DIR/Start on Mac.command"
-          cp docs/mac-help/index.html "$DIR/READ ME FIRST - Mac.html"
-          mkdir -p "$DIR/pts-for-hub" && cp stick/pts-for-hub/README.txt "$DIR/pts-for-hub/"
-          (cd stick-out && zip -q -r -y ../PassTheSpecs-USB-stick.zip "Pass the Specs")
+          mkdir -p "stick-out/App files" "stick-out/App files/Mac" "stick-out/App files/pts-for-hub"
+          (cd "stick-out/App files" && unzip -q ../../dl/PassTheSpecs-Windows.zip && mv "Pass the Specs" Windows)
+          test -f "stick-out/App files/Windows/Pass the Specs.exe"
+          cp dl/PassTheSpecs-Mac.zip "stick-out/App files/Mac/"
+          cp "stick/Start on Windows.cmd" stick-out/
+          cp "stick/Start on Mac.command" stick-out/ && chmod +x "stick-out/Start on Mac.command"
+          cp "stick/READ ME FIRST.html" stick-out/
+          cp stick/pts-for-hub/README.txt "stick-out/App files/pts-for-hub/"
+          (cd stick-out && zip -q -r -y ../PassTheSpecs-USB-stick.zip .)
           gh release upload "$TAG" PassTheSpecs-USB-stick.zip --clobber --repo "$GITHUB_REPOSITORY"
       - env:
           GH_TOKEN: ${{ github.token }}

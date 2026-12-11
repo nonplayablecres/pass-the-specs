@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pass the Specs · read me first</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f4f5; color: #111113; font: 15px/22px -apple-system, system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 24px 40px; display: flex; flex-direction: column; gap: 14px; }
+  header { padding-bottom: 10px; border-bottom: 3px solid #e3121c; }
+  h1 { margin: 0; font: 800 34px/36px "Arial Narrow", "Helvetica Neue", sans-serif; text-transform: uppercase; letter-spacing: 0.5px; }
+  h1 span { color: #e3121c; }
+  .lede { margin: 6px 0 0; color: #3f3f46; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  section { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 16px 20px; }
+  h2 { margin: 0 0 8px; font-size: 18px; line-height: 24px; }
+  ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+  .file { display: inline-block; padding: 1px 8px; border-radius: 4px; background: #111113; color: #fff; font-weight: 700; font-size: 14px; }
+  .note { margin: 8px 0 0; font-size: 13px; line-height: 19px; color: #52525b; }
+  .tree { margin: 0; padding: 12px 16px; border-radius: 8px; background: #111113; color: #e4e4e7; font: 14px/22px ui-monospace, Menlo, monospace; white-space: pre; overflow-x: auto; }
+  .tree b { color: #fff; }
+  .tree i { color: #71717a; font-style: normal; }
+  footer { font-size: 12px; color: #71717a; text-align: center; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pass the <span>Specs</span></h1>
+    <p class="lede">Plug the stick into the laptop or Mac you’re testing and double-click the one for it.</p>
+  </header>
+
+  <div class="grid">
+    <section>
+      <h2>Windows laptop</h2>
+      <ol>
+        <li>Double-click <span class="file">Start on Windows</span></li>
+        <li>Click <b>Yes</b> if Windows asks.</li>
+      </ol>
+      <p class="note">A black window flashes for a moment: that’s normal.</p>
+    </section>
+    <section>
+      <h2>Mac</h2>
+      <ol>
+        <li>Double-click <span class="file">Start on Mac</span></li>
+        <li>It opens by itself after about a minute.</li>
+        <li>Click <b>OK</b> for the camera and microphone.</li>
+      </ol>
+      <p class="note">Mac says it can’t be opened? Right-click <b>Start on Mac</b> › <b>Open</b> › <b>Open</b>. Only needed the first time on each Mac.</p>
+    </section>
+  </div>
+
+  <section>
+    <h2>What’s on the stick</h2>
+<pre class="tree"><b>Start on Windows</b>   <i>← Windows laptops</i>
+<b>Start on Mac</b>       <i>← Macs</i>
+<b>READ ME FIRST</b>      <i>← this page</i>
+<b>Reports</b>            <i>← every saved report and PDF (appears after the first one)</i>
+App files          <i>← the app itself: leave it alone</i></pre>
+    <p class="note">Reports go to the hub by themselves when it’s linked. If it isn’t, they wait on the stick and the hub picks them up when the stick is plugged into it.</p>
+  </section>
+
+  <footer>Pass the Specs · nonplayablecres.github.io/pass-the-specs</footer>
+</main>
+</body>
+</html>

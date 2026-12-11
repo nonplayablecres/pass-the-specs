@@ -141,10 +141,14 @@ function newHubCode(dataDir) {
 function leaveCodeOnSticks(code, roots) {
   let n = 0;
   for (const root of roots) {
+    // The stick's top, and two folders down ("App files", or the stick unzipped into a folder)
     const places = [root];
-    try { for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) places.push(path.join(root, d.name)); } catch { continue; }
+    const sub = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory() && !x.name.startsWith('.')).map((x) => path.join(d, x.name)); } catch { return []; } };
+    for (const d of sub(root)) { places.push(d); places.push(...sub(d)); }
     for (const dir of places) {
-      const ours = ['Pass the Specs.exe', 'Start on Mac.command', 'PassTheSpecs-Mac.zip', 'PassTheSpecs.exe', 'Pass the Specs.app', 'pts-for-hub'].some((f) => { try { return fs.existsSync(path.join(dir, f)); } catch { return false; } });
+      // Only where the app keeps its files: its waiting folder, or next to the Windows app
+      // (never the top of a new-layout stick, which only holds the start files)
+      const ours = ['pts-for-hub', 'Pass the Specs.exe', 'PassTheSpecs.exe'].some((f) => { try { return fs.existsSync(path.join(dir, f)); } catch { return false; } });
       if (!ours) continue;
       try {
         const file = path.join(dir, 'pts-for-hub', 'hub-code.txt');

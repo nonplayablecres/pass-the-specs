@@ -58,7 +58,8 @@ function appFolder() {
 
 // Where downloaded updates are stored. Falls back to the user profile if the folder is read-only.
 function dataFolder() {
-  const preferred = appFolder();
+  const root = stickRoot();
+  const preferred = root ? path.join(root, STICK_APP_FILES) : appFolder();
   try {
     fs.mkdirSync(preferred, { recursive: true });
     fs.accessSync(preferred, fs.constants.W_OK);
@@ -66,6 +67,23 @@ function dataFolder() {
   } catch {
     return app.getPath('userData');
   }
+}
+
+// The USB stick is laid out so staff only see what they need:
+//   Start on Windows · Start on Mac · READ ME FIRST · Reports · App files (everything else)
+// The app lives in "App files/Windows" (or the Mac app is pointed at "App files"), keeps its own
+// bits (updates, the hub's code, reports waiting for the hub) in "App files", and saves the
+// finished reports in "Reports" at the top of the stick where they're easy to find.
+const STICK_APP_FILES = 'App files';
+function stickRoot() {
+  const dir = appFolder();
+  if (path.basename(dir) === 'Windows' && path.basename(path.dirname(dir)) === STICK_APP_FILES) return path.dirname(path.dirname(dir));
+  if (path.basename(dir) === STICK_APP_FILES) return path.dirname(dir);
+  return null;
+}
+function reportsFolder() {
+  const root = stickRoot();
+  return root ? path.join(root, 'Reports') : path.join(dataFolder(), 'reports');
 }
 
 const BUNDLED_UI = path.join(__dirname, '..', 'dist');
@@ -196,7 +214,7 @@ ipcMain.handle('pts:ports', async () => {
 // Saves the test report as a text file in a "reports" folder next to the app (on the USB stick)
 ipcMain.handle('pts:save-report', async (_e, { name, text, replaces }) => {
   try {
-    const dir = path.join(dataFolder(), 'reports');
+    const dir = reportsFolder();
     fs.mkdirSync(dir, { recursive: true });
     const safe = safeName(name);
     const file = path.join(dir, safe + '.txt');
@@ -248,7 +266,7 @@ function safeName(name) {
 async function htmlToPdf(name, html) {
   let pdfWin = null;
   try {
-    const dir = path.join(dataFolder(), 'reports');
+    const dir = reportsFolder();
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, safeName(name) + '.pdf');
     pdfWin = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
@@ -268,7 +286,7 @@ ipcMain.handle('pts:save-pdf', async (_e, { name, html }) => htmlToPdf(name, htm
 // the same day, replaces the earlier files (remembered in reports/index.json).
 ipcMain.handle('pts:save-final', async (_e, { key, name, text, html, battery }) => {
   try {
-    const dir = path.join(dataFolder(), 'reports');
+    const dir = reportsFolder();
     fs.mkdirSync(dir, { recursive: true });
     const indexFile = path.join(dir, 'index.json');
     let index = {};
@@ -299,14 +317,14 @@ ipcMain.handle('pts:save-final', async (_e, { key, name, text, html, battery }) 
   }
 });
 ipcMain.handle('pts:open-folder', async () => {
-  const dir = path.join(dataFolder(), 'reports');
+  const dir = reportsFolder();
   fs.mkdirSync(dir, { recursive: true });
   const err = await shell.openPath(dir);
   return { ok: !err, folder: dir };
 });
 // Opens a saved report (only files inside the reports folder)
 ipcMain.handle('pts:open-report', async (_e, file) => {
-  const dir = path.resolve(path.join(dataFolder(), 'reports')); // only ever opens files in the reports folder
+  const dir = path.resolve(reportsFolder()); // only ever opens files in the reports folder
   if (typeof file !== 'string' || path.dirname(path.resolve(file)) !== dir) return { ok: false };
   const err = await shell.openPath(file);
   return { ok: !err, error: err || undefined };
@@ -316,7 +334,7 @@ ipcMain.handle('pts:open-report', async (_e, file) => {
 ipcMain.handle('pts:battery-report', async (_e, name) => {
   if (process.platform !== 'win32') return { ok: false, error: 'Windows only' };
   try {
-    const dir = path.join(dataFolder(), 'reports');
+    const dir = reportsFolder();
     fs.mkdirSync(dir, { recursive: true });
     const safe = String(name || 'device').replace(/[^a-z0-9_.-]+/gi, '_').slice(0, 80);
     const file = path.join(dir, safe + '_battery.html');
@@ -408,7 +426,7 @@ async function finishReport(rec, arrived) {
     for (const old of link.listResults(resultsFolder()).filter(same)) {
       events = [...(old.events || []).map((e) => ({ ...e, text: /\(earlier test\)$/.test(e.text) ? e.text : `${e.text} (earlier test)` })), { t: rec.startedAt || Date.now(), text: `Tested again (earlier result: ${old.verdict || '?'})` }, ...events];
       link.removeResult(resultsFolder(), old.id);
-      if (old.pdf && path.dirname(path.resolve(old.pdf)) === path.resolve(path.join(dataFolder(), 'reports'))) { try { fs.unlinkSync(old.pdf); } catch { /* gone */ } }
+      if (old.pdf && path.dirname(path.resolve(old.pdf)) === path.resolve(reportsFolder())) { try { fs.unlinkSync(old.pdf); } catch { /* gone */ } }
     }
     events.sort((a, b) => a.t - b.t);
   }
