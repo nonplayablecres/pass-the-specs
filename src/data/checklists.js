@@ -48,7 +48,7 @@ export const COMPUTER_CHECKS = [
   { id: 'm33', section: M, title: 'Drive health', how: 'This machine’s own drive: its health report (bad sectors, wear, hours, temperature), then a quick read / write speed check. Nothing on the drive is changed.', tool: 'drive', step: 'own' },
   { id: 'm12', section: M, title: 'Trackpad + input', how: 'Move, tap, click both buttons and two-finger scroll in the box.', tool: 'trackpad' },
   { id: 'm13', section: M, title: 'Fingerprint scanner', how: 'Check the fingerprint reader recognises a finger.', tool: 'fingerprint' },
-  { id: 'm14', section: M, title: 'Keyboard', how: 'Press every key. Each one lights red when it registers. Click a key to mark it by hand.', tool: 'keys' },
+  { id: 'm14', section: M, title: 'Keyboard', how: 'Press every key. Each one goes green when it works. Click a key to mark it by hand.', tool: 'keys' },
   { id: 'm15', section: M, title: 'Touchscreen', how: 'Drag your finger over every square until the whole grid is red.', tool: 'touch' },
   { id: 'm16', section: M, title: 'Screen', how: 'Show each colour full screen. Look for dead pixels, lines or bleed. Click to change colour, Esc to exit.', tool: 'screen' },
   { id: 'm17', section: M, title: 'WiFi + Bluetooth', how: 'Connects to WiFi and finds Bluetooth devices.' },
@@ -84,9 +84,9 @@ export const CONSOLE_CHECKS = [
 
 export const CONTROLLER_CHECKS = [
   { id: 'p2', section: M, title: 'Buttons + sticks', how: 'Plug the pad into this computer by USB. Leave the sticks still, then press every button.', tool: 'pad' },
-  { id: 'p3', section: M, title: 'Charging', how: 'Charges over the cable and the light shows.' },
-  { id: 'p4', section: M, title: 'Wireless pairing', how: 'Pairs to a console or this computer over Bluetooth.' },
-  { id: 'p5', section: M, title: 'Headphone jack', how: 'Plug in headphones on a console. Sound comes through.' }
+  { id: 'p3', section: M, title: 'Charging', how: 'Charges over the cable and the light shows.', steps: ['Plug the pad into a USB port with its cable.', 'The light should glow or pulse (white on Xbox, orange on PlayStation).', 'Wiggle the cable gently: the light shouldn’t flicker or cut out.'] },
+  { id: 'p4', section: M, title: 'Wireless pairing', how: 'Pairs to a console or this computer over Bluetooth.', steps: ['Unplug the cable.', 'Hold the pairing button (Xbox: small button on top · PlayStation: Create + PS) until the light flashes.', 'Pair it to a console or this computer’s Bluetooth. A button press should still register.'] },
+  { id: 'p5', section: M, title: 'Headphone jack', how: 'Plug in headphones on a console. Sound comes through.', steps: ['Connect the pad to a console.', 'Plug headphones into the pad’s jack.', 'Game or menu sound should come through both ears, without crackle.'] }
 ];
 
 // Monitor: each screen-test check opens the full-screen tests at its own pages
@@ -111,7 +111,7 @@ export const MIC_CHECKS = [
 ];
 
 export const KEYBOARD_CHECKS = [
-  { id: 'k1', section: M, title: 'Keyboard', how: 'Press every key. Each one lights red when it registers. Click a key to mark it by hand.', tool: 'keysFull' }
+  { id: 'k1', section: M, title: 'Keyboard', how: 'Press every key. Each one goes green when it works. Click a key to mark it by hand.', tool: 'keysFull' }
 ];
 
 export const MOUSE_CHECKS = [

@@ -11,13 +11,15 @@ const EDGE = 0.85; // how far counts as reaching the edge
 
 const LABELS = {
   ps: { 0: '✕', 1: '○', 2: '□', 3: '△', 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Create', 9: 'Options', 10: 'L3', 11: 'R3', 16: 'PS', 17: 'Touchpad' },
-  xbox: { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'LS', 11: 'RS', 16: 'Xbox', 17: 'Share' },
-  nintendo: { 0: 'B', 1: 'A', 2: 'Y', 3: 'X', 4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR', 8: '−', 9: '+', 10: 'LS', 11: 'RS', 16: 'Home', 17: 'Capture' }
+  xbox: { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'LS', 11: 'RS', 16: '⊗', 17: 'Share' },
+  nintendo: { 0: 'B', 1: 'A', 2: 'Y', 3: 'X', 4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR', 8: '−', 9: '+', 10: 'LS', 11: 'RS', 16: '⌂', 17: 'Capture' }
 };
 const DPAD = { 12: '▲', 13: '▼', 14: '◀', 15: '▶' };
 
 function brandOf(id) {
   const s = String(id || '').toLowerCase();
+  // Xbox first: an Xbox pad calls itself "Xbox Wireless Controller", which also matches Sony's name
+  if (/xbox|xinput|045e/.test(s)) return 'xbox';
   if (/054c|sony|playstation|dualsense|dualshock|wireless controller/.test(s)) return 'ps';
   if (/057e|nintendo|pro controller|joy-con/.test(s)) return 'nintendo';
   return 'xbox';
@@ -48,26 +50,14 @@ function updateStick(s, x, y, now) {
   s.x = x; s.y = y; s.lastX = x; s.lastY = y;
 }
 
-function Stick({ name, s, pressed, tested }) {
+// Plain-words state of a stick for the chip under the drawing
+function stickState(s) {
   const full = ['up', 'down', 'left', 'right'].every((k) => s.edges[k]);
   const drift = s.rest != null && s.rest > DRIFT;
-  const ringClass = drift ? 'bad' : s.rest != null ? 'ok' : '';
-  const toXY = ([x, y]) => `${60 + x * 52},${60 + y * 52}`;
-  return (
-    <div className="stick">
-      <svg width="130" height="130" viewBox="0 0 120 120" role="img" aria-label={`${name}: ${drift ? 'drift' : 'no drift'}, ${full ? 'full range' : 'range not finished'}`}>
-        <circle cx="60" cy="60" r="56" className={'ring ' + ringClass + (pressed ? ' pressed' : '')} />
-        <circle cx="60" cy="60" r={DRIFT * 52} className="deadzone" />
-        {s.trail.length > 1 && <polyline points={s.trail.map(toXY).join(' ')} className="trail" />}
-        <rect x={60 + s.x * 52 - 7} y={60 + s.y * 52 - 7} width="14" height="14" className="dot" />
-      </svg>
-      <span className="stick-name">{name}{tested ? ' · CLICK ✓' : ''}</span>
-      <span className={'stick-state ' + (drift ? 'bad' : s.rest != null ? 'ok' : '')}>
-        {drift ? `DRIFT (rests at ${s.rest.toFixed(2)})` : s.rest != null ? `No drift (${s.rest.toFixed(2)})` : 'Let go to check drift'}
-      </span>
-      <span className={'stick-state ' + (full ? 'ok' : '')}>{full ? 'Full range ✓' : 'Push to every edge'}</span>
-    </div>
-  );
+  if (drift) return { st: 'bad', text: `drifts (rests at ${s.rest.toFixed(2)})` };
+  if (full && s.rest != null) return { st: 'ok', text: 'no drift, full range' };
+  if (!full) return { st: '', text: 'push to every edge' };
+  return { st: '', text: 'let go to check drift' };
 }
 
 export default function Controller() {
@@ -99,7 +89,16 @@ export default function Controller() {
 
   const p = pad.current;
   if (!p) {
-    return <div className="hint">Plug the controller into this computer with a USB cable, then press any button to wake it up.</div>;
+    return (
+      <div className="howto">
+        <span className="howto-icon" aria-hidden="true">🎮</span>
+        <ol>
+          <li>Plug the controller into this computer with a USB cable.</li>
+          <li>Press any button to wake it up. It shows up here by itself.</li>
+          <li>Wireless only? Pair it over Bluetooth in Windows settings first.</li>
+        </ol>
+      </div>
+    );
   }
 
   const brand = brandOf(p.id);
@@ -110,53 +109,80 @@ export default function Controller() {
   const done = allIds.filter((i) => seen.current[i]).length;
   const L = sticks.current.left;
   const R = sticks.current.right;
-  const sticksDone = [L, R].every((s) => s.rest != null && s.rest <= DRIFT && ['up', 'down', 'left', 'right'].every((k) => s.edges[k]));
-
-  const btn = (i, extra = '') => {
-    if (i >= count) return null;
-    const cls = ['pb', extra, p.buttons[i] > 0.3 ? 'down' : seen.current[i] ? 'done' : ''].join(' ');
-    return <span key={i} className={cls}>{labels[i]}</span>;
+  const ls = stickState(L);
+  const rs = stickState(R);
+  // Each button: dark until pressed, white while held, green once it's worked
+  const state = (i) => (i >= count ? null : p.buttons[i] > 0.3 ? 'held' : seen.current[i] ? 'done' : 'todo');
+  const round = (i, x, y, r = 16) => {
+    const st = state(i);
+    if (!st) return null;
+    return (
+      <g key={i} className={'pb2 ' + st}>
+        <circle cx={x} cy={y} r={r} />
+        <text x={x} y={y + 4.5} textAnchor="middle">{labels[i]}</text>
+      </g>
+    );
   };
-  const trigger = (i) => (i < count ? (
-    <div className={'trig' + (seen.current[i] ? ' done' : '')}>
-      <span>{labels[i]}</span>
-      <div className="bar"><div style={{ width: `${Math.round((p.values[i] || 0) * 100)}%` }} /></div>
-    </div>
-  ) : null);
+  const pill = (i, x, y, w = 44) => {
+    const st = state(i);
+    if (!st) return null;
+    return (
+      <g key={i} className={'pb2 small ' + st}>
+        <rect x={x - w / 2} y={y - 10} width={w} height={20} rx={10} />
+        <text x={x} y={y + 3.5} textAnchor="middle">{String(labels[i]).toUpperCase()}</text>
+      </g>
+    );
+  };
+  const shoulder = (bi, ti, x) => {
+    const st = state(bi);
+    const v = ti < count ? Math.min(1, p.values[ti] || 0) : 0;
+    return (
+      <g>
+        {ti < count && <>
+          <text x={x - 8} y={12} textAnchor="end" className={'trig-label' + (seen.current[ti] ? ' done' : '')}>{labels[ti]}</text>
+          <rect x={x} y={4} width={116} height={8} rx={4} className="trig-bg" />
+          <rect x={x} y={4} width={116 * v} height={8} rx={4} className={'trig-fill' + (seen.current[ti] ? ' done' : '')} />
+        </>}
+        {st && <g className={'pb2 small ' + st}><rect x={x} y={22} width={116} height={20} rx={10} /><text x={x + 58} y={36} textAnchor="middle">{labels[bi]}</text></g>}
+      </g>
+    );
+  };
+  const stick = (s, x, y, click) => {
+    const info = stickState(s);
+    return (
+      <g className={'stk ' + info.st + (p.buttons[click] > 0.3 ? ' held' : '')}>
+        <circle cx={x} cy={y} r={34} className="stk-ring" />
+        <circle cx={x} cy={y} r={34 * DRIFT + 1} className="stk-zone" />
+        <circle cx={x + s.x * 24} cy={y + s.y * 24} r={10} className="stk-dot" />
+        {click < count && <text x={x} y={y + 52} textAnchor="middle" className={'stk-click' + (seen.current[click] ? ' done' : '')}>{seen.current[click] ? `${labels[click]} click ✓` : `${labels[click]} click`}</text>}
+      </g>
+    );
+  };
   const rumble = () => p.gp.vibrationActuator?.playEffect?.('dual-rumble', { duration: 800, strongMagnitude: 1, weakMagnitude: 1 }).catch(() => {});
+  const body = 'M170 58 C126 58 96 84 86 128 L58 270 C50 318 80 346 114 330 C142 316 160 282 186 262 L414 262 C440 282 458 316 486 330 C520 346 550 318 542 270 L514 128 C504 84 474 58 430 58 Z';
+  const name = p.id.replace(/\(.*?\)/g, '').replace(/STANDARD GAMEPAD|Vendor:.*$/gi, '').trim().slice(0, 40) || ({ ps: 'PlayStation controller', xbox: 'Xbox controller', nintendo: 'Nintendo controller' })[brand];
+  const allDone = done === allIds.length && ls.st === 'ok' && rs.st === 'ok';
 
   return (
-    <div className="tool">
+    <div className="tool pad-tool">
       <div className="tool-top">
-        <span>{({ ps: 'PLAYSTATION', xbox: 'XBOX', nintendo: 'NINTENDO' })[brand]} · {p.id.replace(/\(.*?\)/g, '').trim().slice(0, 40)}</span>
-        <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{done}/{allIds.length}</span>
+        <span>{name.toUpperCase()}</span>
+        {p.gp.vibrationActuator && <button type="button" className="btn" onClick={rumble}>∿ Rumble</button>}
       </div>
-
-      <div className="pad-layout">
-        <div className="pad-top">
-          <div className="pad-side">{trigger(6)}{btn(4, 'wide')}</div>
-          <div className="pad-side right">{btn(5, 'wide')}{trigger(7)}</div>
-        </div>
-        <div className="pad-mid">
-          <div className="dpad">{btn(12, 'u')}{btn(14, 'l')}{btn(15, 'r')}{btn(13, 'd')}</div>
-          <div className="pad-centre">
-            {btn(17, 'wide')}
-            <div className="pad-row">{btn(8, 'small')}{btn(16, 'small')}{btn(9, 'small')}</div>
-          </div>
-          <div className="face">{btn(3, 'u')}{btn(2, 'l')}{btn(1, 'r')}{btn(0, 'd')}</div>
-        </div>
-        <div className="pad-sticks">
-          <Stick name="LEFT STICK" s={L} pressed={p.buttons[10] > 0.3} tested={seen.current[10]} />
-          <Stick name="RIGHT STICK" s={R} pressed={p.buttons[11] > 0.3} tested={seen.current[11]} />
-        </div>
+      <svg className="pad-svg" viewBox="0 0 600 362" role="img" aria-label={`Controller: ${done} of ${allIds.length} buttons pressed`}>
+        {shoulder(4, 6, 112)}{shoulder(5, 7, 372)}
+        <path d={body} className="pad-body" />
+        {round(12, 160, 120, 13)}{round(14, 134, 146, 13)}{round(15, 186, 146, 13)}{round(13, 160, 172, 13)}
+        {pill(8, 250, 120)}{round(16, 300, 120, 13)}{pill(9, 350, 120)}{pill(17, 300, 152, 64)}
+        {round(3, 440, 104)}{round(2, 410, 134)}{round(1, 470, 134)}{round(0, 440, 164)}
+        {stick(L, 232, 214, 10)}{stick(R, 368, 214, 11)}
+      </svg>
+      <div className="pad-chips">
+        <span className={'pchip' + (done === allIds.length ? ' ok' : '')}>{done === allIds.length ? '✓' : '○'} Buttons {done} of {allIds.length}</span>
+        <span className={'pchip ' + ls.st}>{ls.st === 'ok' ? '✓' : ls.st === 'bad' ? '✕' : '○'} Left stick: {ls.text}</span>
+        <span className={'pchip ' + rs.st}>{rs.st === 'ok' ? '✓' : rs.st === 'bad' ? '✕' : '○'} Right stick: {rs.text}</span>
       </div>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginTop: 16 }}>
-        {p.gp.vibrationActuator && <button type="button" className="btn" onClick={rumble}>~ Test rumble</button>}
-        <span className="muted" style={{ fontSize: 14, flex: '1 1 260px' }}>
-          {done === allIds.length && sticksDone ? '✓ Every button and both sticks tested. Press PASS.' : 'Press every button (they turn green), push each stick to every edge, then let go.'}
-        </span>
-      </div>
+      {allDone && <span className="pad-done">Everything works. Press PASS.</span>}
     </div>
   );
 }

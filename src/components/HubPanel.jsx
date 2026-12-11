@@ -40,6 +40,18 @@ export default function HubPanel({ phoneRows = [] }) {
   const passed = today.filter((r) => r.verdict === 'PASS').length;
   const failed = today.filter((r) => r.verdict === 'FAIL').length;
   const [sure, setSure] = useState(false);
+  // Laptops leave the list when they close (they say goodbye), when they go quiet for a while
+  // (died, lost Wi-Fi: newer apps send a heartbeat every 10 s), or when ✕ is pressed here.
+  const [dismissed, setDismissed] = useState(() => new Set());
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
+  const now = Date.now();
+  const goneSessions = new Set(linked.filter((m) => m.closedAll && m.session).map((m) => m.session));
+  const shown = linked
+    .filter((m) => !dismissed.has(m.id) && !m.closed && !(m.session && goneSessions.has(m.session)))
+    .map((m) => ({ ...m, quiet: !m.done && m.session && now - m.seen > 35000 }))
+    .filter((m) => !(m.quiet && now - m.seen > 120000));
+  const dismiss = (id) => setDismissed((d) => new Set([...d, id]));
   return (
     <aside className="home-aside" aria-label="Linked machines">
       {hub && hub.linkCode && (
@@ -65,9 +77,9 @@ export default function HubPanel({ phoneRows = [] }) {
       <div className="side-card">
         <div className="side-head">
           <span className="side-title">LINKED</span>
-          <span className="pixel">{linked.length + phoneRows.length}</span>
+          <span className="pixel">{shown.length + phoneRows.length}</span>
         </div>
-        {linked.length === 0 && phoneRows.length === 0 && <span className="side-note">Nothing right now. Phones on the hub and laptops or Macs with the hub code show up here while they’re tested.</span>}
+        {shown.length === 0 && phoneRows.length === 0 && <span className="side-note">Nothing right now. Phones on the hub and laptops or Macs with the hub code show up here while they’re tested.</span>}
         {phoneRows.map((m) => (
           <div key={m.serial} className={'linked-row ' + m.st}>
             <div className="linked-top">
@@ -78,18 +90,19 @@ export default function HubPanel({ phoneRows = [] }) {
             <div className="linked-bar"><div style={{ width: m.pct + '%' }} /></div>
           </div>
         ))}
-        {linked.map((m) => {
+        {shown.map((m) => {
           const pct = m.done ? 100 : m.total ? Math.round((Math.min(m.step || 0, m.total) / m.total) * 100) : 0;
-          const st = m.done ? (m.verdict === 'FAIL' ? 'fail' : 'pass') : 'now';
+          const st = m.quiet ? 'quiet' : m.done ? (m.verdict === 'FAIL' ? 'fail' : 'pass') : 'now';
           return (
             <div key={m.id} className={'linked-row ' + st}>
               <div className="linked-top">
                 <Icon id={m.device || 'laptop'} />
                 <span className="linked-name">
                   <b>{m.machine || 'Laptop'}</b>
-                  <span>{[m.tester, m.done ? (m.verdict === 'FAIL' ? 'failed · report saved' : 'passed · report saved') : `step ${m.step || 0} of ${m.total || '?'}${m.current ? ' · ' + m.current : ''}`].filter(Boolean).join(' · ')}</span>
+                  <span>{m.quiet ? 'Closed or offline · leaves the list in a moment' : [m.tester, m.done ? (m.verdict === 'FAIL' ? 'failed · report saved' : 'passed · report saved') : `step ${m.step || 0} of ${m.total || '?'}${m.current ? ' · ' + m.current : ''}`].filter(Boolean).join(' · ')}</span>
                 </span>
-                <Mark st={st} />
+                {!m.quiet && <Mark st={st} />}
+                <button type="button" className="linked-x" onClick={() => dismiss(m.id)} aria-label={`Remove ${m.machine || 'laptop'} from the list`} title="Remove from the list">✕</button>
               </div>
               <div className="linked-bar"><div style={{ width: pct + '%' }} /></div>
             </div>

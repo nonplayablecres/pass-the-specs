@@ -5,6 +5,18 @@ import { SETTINGS } from '../lib/autoChecks.js';
 // Battery drain test, like the Chromebook one: charger out, sit for a minute, and see
 // how much charge went ("drained 0.21% in 60 seconds", about 7h 50m at this rate).
 // Uses the battery's own reading (mWh / mAh), which is far finer than the 1% steps on screen.
+// The first seconds after unplugging aren't typical (screen and chip settle down), so it waits
+// SETTLE seconds before it starts measuring. It stops early once the battery's own power
+// reading holds steady (usually about 35 s in all); if it keeps jumping it runs the full time.
+const SETTLE = 10;
+const STEADY_READINGS = 4; // 4 readings 5 s apart…
+const STEADY_SPREAD = 0.1; // …all within 10% of their average
+const steady = (list) => {
+  if (list.length < STEADY_READINGS) return false;
+  const last = list.slice(-STEADY_READINGS);
+  const avg = last.reduce((a, b) => a + b, 0) / last.length;
+  return avg > 0 && last.every((v) => Math.abs(v - avg) / avg <= STEADY_SPREAD);
+};
 const fmtH = (h) => (!Number.isFinite(h) || h <= 0 ? '—' : h >= 24 ? '24h+' : `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}m`);
 
 export default function Drain({ report }) {
@@ -30,9 +42,6 @@ export default function Drain({ report }) {
     return () => { stop = true; clearTimeout(timer); };
   }, []);
 
-  // The first seconds after unplugging aren't typical (screen and chip settle down), so it waits
-  // SETTLE seconds before it starts measuring.
-  const SETTLE = 15;
   const begin = async () => {
     const first = await bridge.batteryNow();
     if (!first || !first.ok || first.plugged) { setPhase('wait'); return; }
@@ -49,7 +58,7 @@ export default function Drain({ report }) {
       if (gone < SETTLE) return;
       if (!startRef.current) { startRef.current = { ...mid, t: performance.now() }; return; }
       if (mid.rate) rates.current.push(mid.rate);
-      if (gone < secs + SETTLE) return;
+      if (gone < secs + SETTLE && !steady(rates.current)) return;
       clearInterval(tick);
       finish(mid, (performance.now() - startRef.current.t) / 1000);
     }, 5000);
@@ -96,7 +105,7 @@ export default function Drain({ report }) {
   return (
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="tool-top">
-        <span>{secs + 15} SECONDS · CHARGER OUT · LEAVE IT IDLE</span>
+        <span>ABOUT 35 SECONDS · CHARGER OUT · LEAVE IT IDLE</span>
         <span className="pixel" style={{ fontSize: 8, color: 'var(--text)' }}>{phase === 'running' ? `${String(left).padStart(2, '0')}s` : pctNow}</span>
       </div>
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 14 }}>
@@ -108,7 +117,7 @@ export default function Drain({ report }) {
       {phase === 'wait' && <div className="warn">Unplug the charger to start. Leave the screen brightness as it is.</div>}
       {phase !== 'running' && (
         <button type="button" className="btn primary" disabled={phase === 'wait'} onClick={begin}>
-          {phase === 'done' ? '↻ RUN AGAIN' : `▶ START DRAIN TEST (${secs + 15} SECONDS)`}
+          {phase === 'done' ? '↻ RUN AGAIN' : '▶ START DRAIN TEST (ABOUT 35 SECONDS)'}
         </button>
       )}
       {result && <div className={result.status === 'fail' ? 'warn' : 'hint'}>{result.status === 'pass' ? '✓ ' : result.status === 'fail' ? '✕ ' : ''}{result.text}</div>}

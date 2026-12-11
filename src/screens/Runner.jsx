@@ -15,6 +15,10 @@ import Mobicode from '../tools/Mobicode.jsx';
 import Fingerprint from '../tools/Fingerprint.jsx';
 import Checklist from '../components/Checklist.jsx';
 import CheckIcon from '../components/CheckIcon.jsx';
+import HowTo, { SpecTable, stepsFor } from '../components/HowTo.jsx';
+
+const TOOLS = new Set(['keys', 'keysFull', 'monitor', 'media', 'mouse', 'drive', 'screen', 'speaker', 'mic', 'camera', 'touch', 'trackpad', 'pad', 'photo', 'stress', 'ports', 'card', 'gpu', 'midi', 'drain', 'mobicode', 'fingerprint', 'phone']);
+const isHandCheck = (c, isMac) => !TOOLS.has(c.tool) && !(c.tool === 'profiles' && isMac) && c.id !== 'm5';
 import Monitor from '../tools/Monitor.jsx';
 import Media from '../tools/Media.jsx';
 import Mouse from '../tools/Mouse.jsx';
@@ -48,11 +52,14 @@ function Tool({ check, isMac, info, report, model, setModel, phone, onBack, prog
     case 'gpu': return <Gpu step={check.step} report={report} info={info} model={model} setModel={setModel} />;
     case 'midi': return <Midi step={check.step} report={report} model={model} setModel={setModel} />;
     case 'drain': return <Drain report={report} />;
-    case 'profiles': return isMac ? <Profiles report={report} /> : null;
+    case 'profiles': return isMac ? <Profiles report={report} /> : <HowTo check={check} />;
     case 'mobicode': return <Mobicode info={info} />;
     case 'fingerprint': return <Fingerprint report={report} isMac={isMac} />;
     case 'phone': return <PhoneStep key={check.id} check={check} phone={phone} report={report} onBack={onBack} progress={progress} />;
-    default: return null;
+    default:
+      // Spec: the parts in a table. Everything else done by hand: a short numbered how-to.
+      if (check.id === 'm5' && info) return <SpecTable info={info} deviceType={isMac ? 'mac' : info.chassis === 'laptop' ? 'laptop' : 'desktop'} />;
+      return <HowTo check={check} />;
   }
 }
 
@@ -122,17 +129,13 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
           <div className="card" key={check.id}>
             <div className="card-head">
               <div className="card-head-text">
-                <span className="eyebrow">{check.section}</span>
-                <div className="card-title-row">
-                  <span className="card-icon" key={check.id}><CheckIcon check={check} size={32} /></span>
-                  <h1 className="card-title">{check.title}</h1>
-                </div>
-                <p className="card-how">{check.how}</p>
+                <span className="eyebrow">{check.section} <span className="eyebrow-count">· {String(idx + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span></span>
+                <h1 className="card-title">{check.title}</h1>
+                {!(isHandCheck(check, isMac) && stepsFor(check).length > 1) && <p className="card-how">{check.how}</p>}
               </div>
-              <span className="counter">{String(idx + 1).padStart(2, '0')}<small>/{String(items.length).padStart(2, '0')}</small></span>
             </div>
 
-            {check.hint && <div className="hint">{check.hint}</div>}
+            {check.hint && !(check.id === 'm5' && /^(Detected|Matches listing):/.test(check.hint)) && <div className="hint">{check.hint}</div>}
             <Tool check={check} isMac={isMac} info={info} report={report} model={model} setModel={setModel} phone={phone} onBack={() => setIdx((i) => Math.max(0, i - 1))} progress={{ items, results, idx }} />
 
           </div>

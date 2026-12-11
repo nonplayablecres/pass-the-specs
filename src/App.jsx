@@ -18,6 +18,9 @@ import PhoneBeforeSale from './components/PhoneBeforeSale.jsx';
 import PhoneTabs from './components/PhoneTabs.jsx';
 import PhoneBar from './components/PhoneBar.jsx';
 
+// This run of the app: lets the hub drop every row from it when the app closes
+const SESSION = Math.random().toString(36).slice(2, 10);
+
 // 'diff' = spec differs from the listing: a warning, not a fault
 const DONE = ['pass', 'fail', 'na', 'diff'];
 
@@ -150,7 +153,8 @@ export default function App() {
 
   const start = () => { setManual({}); setStartedAt(Date.now()); setFinishedAt(null); setEvents([{ t: Date.now(), text: 'Test started' }]); setReportData({}); setScreen('run'); };
   const finish = () => { setFinishedAt((f) => f || Date.now()); addEvent('Last check answered'); setScreen('result'); };
-  const newTest = () => { resetDriveTest(); loopbackResult.micHeard = false; pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
+  // Left mid-test without saving: the hub drops that row (a saved one stays as done)
+  const newTest = () => { if (kind === 'machine' && progressRef.current && !(sent && sent.ok)) sayBye(false); resetDriveTest(); loopbackResult.micHeard = false; pickedByHand.current = false; screenRef.current = 'start'; setColour(''); setModel(''); setLookup(null); setResetAt(null); setManual({}); setListing(''); setBoxId(''); setTestOrder(''); setStartedAt(null); setFinishedAt(null); setScreen('start'); runScan(true); };
 
   // Plug something in on the start screen and its tester opens by itself
   usePlugDetect({
@@ -307,6 +311,8 @@ export default function App() {
 
   // ---- Link to the hub (laptop app) / saving results (hub) ----
   const [link, setLink] = useState(null);
+  // Unlinked by hand: stops telling the hub anything until Link is pressed (this run of the app only)
+  const [unlinked, setUnlinked] = useState(false);
   const [sent, setSent] = useState(null); // where this test's report went: { sent, hub } or { waiting }
   useEffect(() => {
     if (kind !== 'machine') return undefined;
@@ -317,19 +323,38 @@ export default function App() {
   const machineTitle = isComputer && scan.info ? (machineName(scan.info, device) === 'Custom' ? 'Custom PC' : machineName(scan.info, device)) : (model.trim() || (dev ? dev.name : ''));
   const tester = (() => { try { return localStorage.getItem('pts-tester') || ''; } catch { return ''; } })();
   const answered = manualItems.filter((c) => manual[c.id] && manual[c.id].status).length;
-  // Laptop app: the hub sees how far along this machine is
+  // Laptop app: the hub sees how far along this machine is. A heartbeat every 10 s keeps it
+  // on the hub's list; closing the app (or Unlink) says goodbye so it leaves straight away.
+  const progressRef = useRef(null);
   useEffect(() => {
-    if (kind !== 'machine' || !testId || screen === 'start') return;
+    // Once the report is saved the hub shows it as done: no more progress for this test
+    if (kind !== 'machine' || !testId || screen === 'start' || unlinked || (sent && sent.ok)) { if (!(sent && sent.ok)) progressRef.current = null; return undefined; }
     const next = manualItems.find((c) => !(manual[c.id] && manual[c.id].status));
-    bridge.linkSend('progress', { id: testId, machine: machineTitle, device, tester, step: answered, total: manualItems.length, current: next ? next.title : '', done: false });
+    const payload = { id: testId, session: SESSION, machine: machineTitle, device, tester, step: answered, total: manualItems.length, current: next ? next.title : '', done: false };
+    progressRef.current = payload;
+    bridge.linkSend('progress', payload);
+    const beat = setInterval(() => bridge.linkSend('progress', { ...payload, beat: Date.now() }), 10000);
+    return () => clearInterval(beat);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, testId, screen, answered]);
+  }, [kind, testId, screen, answered, unlinked, sent]);
+  // all = the whole app is going (closed or unlinked); otherwise just this test (left mid-way)
+  const sayBye = useCallback((all) => {
+    if (kind !== 'machine' || unlinked) return;
+    bridge.linkSend('progress', { ...(progressRef.current || { id: testId || 'machine-' + SESSION }), session: SESSION, closed: true, closedAll: !!all });
+  }, [kind, testId, unlinked]);
+  useEffect(() => {
+    const bye = () => sayBye(true);
+    window.addEventListener('beforeunload', bye);
+    return () => window.removeEventListener('beforeunload', bye);
+  }, [sayBye]);
+  const unlink = () => { sayBye(true); setUnlinked(true); };
   // The finished report: only when the tester presses SAVE (+ SEND TO HUB) on the result page.
   // Laptop app: to the hub, or onto the USB stick if the hub can't be reached. Hub: into its own Reports.
   // Saving again updates the same report; the hub replaces an earlier test of the same machine that day.
   const verdict = rows.some((r) => r.status === 'fail') ? 'FAIL' : rows.some((r) => !r.status) ? 'NOT DONE' : 'PASS';
   const sendReport = async (extra = {}) => {
     if (!testId) return { ok: false };
+    if (kind === 'machine' && unlinked) { const r = { ok: true, sent: false, local: true }; setSent(r); return r; }
     const fileName = `${new Date(startedAt).toISOString().slice(0, 10)} ${new Date(startedAt).toTimeString().slice(0, 5).replace(':', '')} ${machineTitle || (dev ? dev.name : 'device')}${testOrder ? ' ' + testOrder : ''}`;
     const savedEv = { t: Date.now(), text: extra.again ? 'Report updated' : 'Report saved' };
     const res = await bridge.linkSend('report', {
@@ -357,13 +382,22 @@ export default function App() {
   const headerRight = screen === 'start' ? null : (
     <>
       {isComputer && (
-        <span className="chip" title="Checks done automatically">
+        <span className="chip auto-chip" title="Checks done automatically">
           AUTO
           <span className="pixel" style={{ fontSize: 8, color: 'var(--green-text)' }}>{autoPass}✓</span>
           <span className="pixel" style={{ fontSize: 8, color: 'var(--red-text)' }}>{autoFail}✕</span>
           {specDiff && <span className="pixel" style={{ fontSize: 8, color: 'var(--amber)' }} title="Different listing">1!</span>}
         </span>
       )}
+      {kind === 'machine' && (
+        <span className={'hub-line ' + (unlinked ? '' : link && link.status === 'linked' ? 'on' : link && (link.status === 'connecting' || link.status === 'searching') ? 'wait' : '')}>
+          <i />
+          {unlinked ? <>Not linked<span className="sep">·</span><button type="button" onClick={() => setUnlinked(false)}>Link</button></>
+            : link && link.status === 'linked' ? <>Linked to the Hub<span className="sep">·</span><button type="button" onClick={unlink}>Unlink</button></>
+              : link && (link.status === 'connecting' || link.status === 'searching') ? 'Looking for the Hub…' : 'Not linked'}
+        </span>
+      )}
+      {kind === 'machine' && <span className="header-rule" />}
       {isComputer && <button type="button" className="link-btn" onClick={() => runScan(false)} disabled={scan.loading}>{scan.loading ? 'Scanning…' : '↻ Re-scan'}</button>}
       {screen === 'run' && <button type="button" className="link-btn" onClick={finish}>Finish</button>}
       <button type="button" className="link-btn" onClick={async () => { if (await askConfirm('Leave this test? Results will be lost.', { ok: 'LEAVE TEST', danger: true })) newTest(); }}>Exit</button>
