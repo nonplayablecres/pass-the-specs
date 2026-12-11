@@ -6,8 +6,8 @@ import { openMedia } from './media.js';
 // Remembered for this test, so the Microphone check can pass itself afterwards
 export const loopbackResult = { micHeard: false };
 
-const LEFT_HZ = 1000;
-const RIGHT_HZ = 1600;
+const LEFT_HZ = 660; // soft, musical pitches (a fifth apart) instead of a piercing beep
+const RIGHT_HZ = 990;
 const NEED_DB = 18; // the tone has to stand this far above the room's background
 
 export async function speakerLoopback({ sinkId = '' } = {}) {
@@ -38,13 +38,18 @@ export async function speakerLoopback({ sinkId = '' } = {}) {
       const panner = ctx.createStereoPanner();
       osc.frequency.value = hz;
       panner.pan.value = pan;
-      gain.gain.value = 0.3;
+      const t = ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.22, t + 0.08); // fade in: no click
       osc.connect(gain).connect(panner).connect(ctx.destination);
       osc.start();
       await wait(250); // let it settle
       const peak = await measure(hz, 900);
-      osc.stop();
-      await wait(250);
+      const e = ctx.currentTime;
+      gain.gain.setValueAtTime(gain.gain.value, e);
+      gain.gain.exponentialRampToValueAtTime(0.0001, e + 0.12); // fade out
+      osc.stop(e + 0.15);
+      await wait(300);
       return peak;
     };
     const left = await play(LEFT_HZ, -1);

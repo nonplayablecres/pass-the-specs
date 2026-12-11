@@ -32,7 +32,7 @@ export default function Speakers({ report, auto = false }) {
     osc.frequency.value = 440;
     panner.pan.value = pan;
     gain.gain.setValueAtTime(0.0001, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.4, c.currentTime + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.22, c.currentTime + 0.08);
     gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 1.4);
     osc.connect(gain).connect(panner).connect(c.destination);
     osc.start();
@@ -40,25 +40,31 @@ export default function Speakers({ report, auto = false }) {
     busy(name, 1.5);
   };
 
-  // Low to high sweep: shows up rattles, crackle and blown drivers
+  // Low to high sweep: shows up rattles, crackle and blown drivers.
+  // Gentle: 60 Hz to 8 kHz (above that it's just piercing), and quieter as it climbs,
+  // since ears hear the high end as much louder than the low end.
   const sweep = () => {
     const c = ctx();
     const osc = c.createOscillator();
     const gain = c.createGain();
-    osc.frequency.setValueAtTime(30, c.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(12000, c.currentTime + 8);
-    gain.gain.setValueAtTime(0.0001, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.35, c.currentTime + 0.2);
-    gain.gain.setValueAtTime(0.35, c.currentTime + 7.7);
-    gain.gain.linearRampToValueAtTime(0, c.currentTime + 8);
+    const t = c.currentTime;
+    osc.frequency.setValueAtTime(60, t);
+    osc.frequency.exponentialRampToValueAtTime(8000, t + 8);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.25, t + 0.3);
+    gain.gain.setValueAtTime(0.25, t + 3);
+    gain.gain.exponentialRampToValueAtTime(0.07, t + 7.6);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 8);
     osc.connect(gain).connect(c.destination);
     osc.start();
-    osc.stop(c.currentTime + 8);
+    osc.stop(t + 8);
     busy('sweep', 8);
   };
 
   // Built-in speakers: play each side and listen with the machine's own mic
   const autoCheck = async () => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
     setCheck('running');
     try {
       const r = await speakerLoopback({ sinkId: sink });
@@ -69,7 +75,20 @@ export default function Speakers({ report, auto = false }) {
     } catch (err) {
       setCheck({ error: err.message === 'missing' ? 'No microphone to listen with. Check by ear instead.' : 'Couldn’t use the mic. Check by ear instead.' });
     }
+    checkingRef.current = false;
   };
+
+  // Starts by itself a moment after the step opens: the mic check first (built-in speakers),
+  // then the sweep, so the tester only has to listen. Every button still works to replay.
+  const checkingRef = useRef(false);
+  useEffect(() => {
+    let gone = false;
+    const t = setTimeout(async () => {
+      if (auto) await autoCheck();
+      if (!gone) sweep();
+    }, 800);
+    return () => { gone = true; clearTimeout(t); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const b = (name, text, fn) => <button type="button" className={'btn' + (playing === name ? ' light' : '')} onClick={fn}>{playing === name ? '♪ ' : '▶ '}{text}</button>;
 

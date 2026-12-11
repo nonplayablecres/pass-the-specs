@@ -196,7 +196,7 @@ export function gpuLabel(info) {
   const gpus = (info.gpus || []).filter((g) => /nvidia|geforce|quadro|rtx|gtx|radeon rx|radeon pro|arc a/i.test(g.name || '') && !/basic|virtual|parsec|remote/i.test(g.name));
   if (!gpus.length) return null;
   const g = gpus.sort((a, b) => (b.vramGB || 0) - (a.vramGB || 0))[0];
-  return g.name.replace(/nvidia|geforce|amd|radeon(?= rx)|intel\(r\)|laptop gpu|\(tm\)|\(r\)/gi, '').replace(/\bSUPER\b/, 'Super').replace(/\bTI\b/, 'Ti').replace(/\s+/g, ' ').trim();
+  return g.name.replace(/nvidia|geforce|amd|radeon(?= rx)|intel\(r\)|laptop gpu|with max-q design|max-q|\(tm\)|\(r\)/gi, '').replace(/\bSUPER\b/, 'Super').replace(/\bTI\b/, 'Ti').replace(/\s+/g, ' ').trim();
 }
 
 function osLabel(info) {
@@ -350,7 +350,10 @@ export function evaluate(deviceType, info, expected) {
         : `The drive is encrypted (${enc.detail || 'BitLocker on'}), locked to the previous owner’s Microsoft account. If it’s left on, the laptop can ask for a recovery key after a reset. Turn it off: Settings → Privacy & security → Device encryption (or search “Manage BitLocker”), then Re-scan.`
     };
   }
-  else if (enc.state === 'waiting') r.m9 = { status: null, detail: 'Device encryption is ready but not active. Turn it off in Settings to be safe.' };
+  // Windows 11 turns on device encryption by itself after a reset, but doesn't lock it until
+  // someone signs in with a Microsoft account. Nothing to unlock, so it's fine to sell.
+  else if (enc.state === 'waiting') r.m9 = { status: 'pass', detail: 'Encrypted by Windows but not locked to anyone (waiting for the next owner’s account). Nothing to do.' };
+  else if (enc.state === 'decrypting') r.m9 = { status: null, detail: 'Encryption is being turned off right now. Wait for it to finish, then Re-scan.' };
 
   // Remote management
   const mg = info.management || {};

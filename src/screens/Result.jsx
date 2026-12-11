@@ -146,7 +146,7 @@ export default function Result({ kind, sent, link, onSend, saveKey, extra, onRep
     ...notes.filter((r) => r.status !== 'fail').map((r) => `Note (${r.title}): ${r.note}`),
     ...rows.filter((r) => r.id === 'm24' && r.detail).map((r) => `Battery: ${r.detail}`),
     ...rows.filter((r) => r.id === 'm11' && r.detail && r.status === 'pass').map((r) => `Stress test: ${r.detail}`),
-    `Tested in ${formatTime(elapsed)} · ${new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+    `Tested in ${formatTime(elapsed)} · ${new Date(finishedAt || Date.now()).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
     resetAt ? `Factory reset started ${new Date(resetAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : null
   ].filter(Boolean).join('\n');
 
@@ -158,7 +158,8 @@ export default function Result({ kind, sent, link, onSend, saveKey, extra, onRep
 
   // SAVE (+ SEND TO HUB): laptop app saves text + PDF (+ battery report) next to the app and sends
   // it to the hub; the hub saves it into Reports. Pressing it again updates the same report.
-  const signature = [text, boxId, tester.trim(), testOrder].join('|');
+  // The time lines move on by themselves (clock, timer), so they don't count as a change
+  const signature = [text.split('\n').filter((l) => !/^Tested in |^Factory reset started /.test(l)).join('\n'), boxId, tester.trim(), testOrder].join('|');
   const [saving, setSaving] = useState(false);
   const dirty = !!(saved && saved.signature !== signature);
   const save = async () => {
@@ -304,31 +305,49 @@ export default function Result({ kind, sent, link, onSend, saveKey, extra, onRep
             <input aria-label="Box ID" placeholder="Or type a box ID" value={boxId} onChange={(e) => setBoxId(e.target.value.toUpperCase())} />
           </div>
           {setTestOrder && (
-            <label className="field" style={{ paddingTop: 8 }}>Tester name
+            <label className="field side-field">Tester
               <input value={tester} onChange={(e) => changeTester(e.target.value)} placeholder="Your name" />
             </label>
           )}
           {setTestOrder && (
-            <label className="field" style={{ paddingTop: 8 }}>Test order number
+            <label className="field side-field">Test order
               <input value={testOrder} onChange={(e) => setTestOrder(e.target.value.toUpperCase().replace(/\s+/g, ''))} placeholder="e.g. ET1011444" />
             </label>
           )}
           {kind === 'machine' && !(link && link.status === 'linked') && <LinkHere />}
-          <button type="button" className={'btn ' + (saved && !dirty ? 'saved' : 'primary')} style={{ marginTop: 8 }} onClick={save} disabled={saving}>
+
+          {/* One main action: save. Once saved it turns green and says when. */}
+          <button type="button" className={'btn side-save ' + (saved && !dirty ? 'saved' : 'primary')} onClick={save} disabled={saving}>
             {saving ? 'SAVING…' : saved && !dirty ? `✓ SAVED ${new Date(saved.at).toTimeString().slice(0, 5)}` : saved ? 'SAVE CHANGES' : kind === 'machine' ? 'SAVE + SEND TO HUB' : 'SAVE REPORT'}
           </button>
-          <button type="button" className="btn" onClick={doCopy}>{copied ? 'COPIED ✓' : 'COPY NOTES'}</button>
-          <button type="button" className="btn" onClick={() => { window.print(); if (onEvent) onEvent(`Label printed${chosen ? ` (grade ${chosen.grade})` : ''}`); }} disabled={!boxId}>PRINT LABEL</button>
-          {saved && saved.local && saved.local.pdf && bridge.inShell && <button type="button" className="btn" onClick={() => bridge.openReport(saved.local.pdf)}>OPEN PDF REPORT ↗</button>}
-          {saved && saved.local && saved.local.ok && <span className="muted" style={{ fontSize: 12, lineHeight: '16px', padding: '4px 0', wordBreak: 'break-all' }}>✓ Saved: {saved.local.pdf || saved.local.file}{saved.local.replaced ? ' (replaced the earlier copy)' : ''}</span>}
-          {onReset && (
-            <button type="button" className="btn light" onClick={onReset} disabled={open.length > 0 || (kind === 'machine' && (!saved || dirty))} title={kind === 'machine' && (!saved || dirty) ? 'Save the report first' : undefined}>
-              {resetAt ? 'RESET STARTED ✓' : kind === 'machine' && (!saved || dirty) ? 'SAVE FIRST TO RESET' : 'READY FOR SALE: FACTORY RESET ▶'}
-            </button>
+          {saved && saved.local && saved.local.ok && (
+            <span className="side-saved" title={saved.local.pdf || saved.local.file}>
+              {kind === 'hub' ? 'Saved to Reports' : saved.sent && saved.sent.sent ? 'Saved + sent to the Hub' : saved.sent && saved.sent.waiting ? 'Saved to the USB stick' : 'Saved on this machine'}
+              {saved.local.pdf && bridge.inShell && <> · <button type="button" className="side-link" onClick={() => bridge.openReport(saved.local.pdf)}>Open PDF ↗</button></>}
+            </span>
           )}
-          <button type="button" className="btn" onClick={onBack}>← BACK TO CHECKS</button>
-          {items && <button type="button" className="btn" onClick={() => setListOpen(true)}>☰ ALL CHECKS</button>}
-          <button type="button" className="btn" onClick={next}>NEXT TEST ▶</button>
+
+          {/* Small actions in one row */}
+          <div className="side-row">
+            <button type="button" className="side-sm" onClick={doCopy}>{copied ? '✓ Copied' : 'Copy notes'}</button>
+            <button type="button" className="side-sm" onClick={() => { window.print(); if (onEvent) onEvent(`Label printed${chosen ? ` (grade ${chosen.grade})` : ''}`); }} disabled={!boxId} title={boxId ? undefined : 'Needs a box ID first'}>Print label</button>
+            {items && <button type="button" className="side-sm" onClick={() => setListOpen(true)}>All checks</button>}
+          </div>
+
+          {onReset && (
+            <>
+              <div className="side-rule" />
+              <button type="button" className="side-sm side-wide" onClick={onReset} disabled={open.length > 0 || (kind === 'machine' && (!saved || dirty))} title={kind === 'machine' && (!saved || dirty) ? 'Save the report first' : open.length ? 'Answer every check first' : undefined}>
+                <span>{resetAt ? 'Factory reset started ✓' : 'Factory reset for sale'}</span><span className="side-hint">{kind === 'machine' && (!saved || dirty) ? 'save first' : '▶'}</span>
+              </button>
+            </>
+          )}
+
+          <span className="side-gap" />
+          <div className="side-foot">
+            <button type="button" className="side-link quiet" onClick={onBack}>← Back to checks</button>
+            <button type="button" className="btn side-next" onClick={next}>NEXT TEST ▶</button>
+          </div>
         </aside>
       </main>
       {listOpen && <Checklist items={items} results={results} onPick={(id) => { setListOpen(false); onRetest(id); }} onClose={() => setListOpen(false)} />}

@@ -7,7 +7,9 @@ import { useEffect, useState } from 'react';
 // not asked separately any more: asking twice gave two prompts on unsigned Macs.
 export async function openMedia(kind, constraints) {
   try {
-    return await navigator.mediaDevices.getUserMedia(constraints);
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    window.dispatchEvent(new Event('pts-media-opened'));
+    return stream;
   } catch (err) {
     throw new Error(err && err.name === 'NotFoundError' ? 'missing' : 'blocked');
   }
@@ -36,7 +38,8 @@ export function useDevices(kind) {
     }).catch(() => {});
     load();
     md.addEventListener('devicechange', load);
-    return () => { alive = false; md.removeEventListener('devicechange', load); };
+    window.addEventListener('pts-media-opened', load);
+    return () => { alive = false; md.removeEventListener('devicechange', load); window.removeEventListener('pts-media-opened', load); };
   }, [kind]);
   return list;
 }

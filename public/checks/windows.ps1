@@ -82,9 +82,12 @@ $enc = [ordered]@{ state = 'unknown'; detail = '' }
 $bl = Get-BitLockerVolume -MountPoint $env:SystemDrive
 if ($bl) {
   $enc.detail = "$($bl.VolumeStatus), protection $($bl.ProtectionStatus)"
+  # Windows 11 encrypts the drive by itself after a reset, but the lock is only switched on
+  # once someone signs in with a Microsoft account. Protection Off = no key needed: fine to sell.
   if ("$($bl.VolumeStatus)" -eq 'FullyDecrypted') { $enc.state = 'off' }
-  elseif ("$($bl.VolumeStatus)" -match 'Encrypt') { $enc.state = 'on' }
   elseif ("$($bl.ProtectionStatus)" -eq 'On') { $enc.state = 'on' }
+  elseif ("$($bl.VolumeStatus)" -eq 'DecryptionInProgress') { $enc.state = 'decrypting' }
+  else { $enc.state = 'waiting' }
 } else {
   # Works without admin rights
   $v = (New-Object -ComObject Shell.Application).NameSpace("$($env:SystemDrive)\").Self.ExtendedProperty('System.Volume.BitLockerProtection')
@@ -93,8 +96,8 @@ if ($bl) {
     1 { $enc.state = 'on'; $enc.detail = 'BitLocker on' }
     2 { $enc.state = 'off'; $enc.detail = 'BitLocker off' }
     3 { $enc.state = 'on'; $enc.detail = 'Encrypting' }
-    4 { $enc.state = 'on'; $enc.detail = 'Decrypting (still in progress)' }
-    5 { $enc.state = 'on'; $enc.detail = 'BitLocker suspended' }
+    4 { $enc.state = 'decrypting'; $enc.detail = 'Decrypting (still in progress)' }
+    5 { $enc.state = 'waiting'; $enc.detail = 'BitLocker suspended (no key needed)' }
     6 { $enc.state = 'on'; $enc.detail = 'BitLocker on (locked)' }
     8 { $enc.state = 'waiting'; $enc.detail = 'Device encryption waiting to activate' }
   }
@@ -121,6 +124,11 @@ foreach ($e in (Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments')) {
   $name = if ($p.ProviderID -eq 'MS DM Server') { 'Microsoft Intune' } elseif ($p.ProviderID) { "$($p.ProviderID)" } else { 'Unknown MDM' }
   if ($mgmt.mdm -notcontains $name) { $mgmt.mdm += $name }
 }
+# Windows Autopilot: a company-registered laptop downloads its company's setup after a reset
+# and locks itself to them again. Once it has, the company shows up here.
+$ap = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Provisioning\Diagnostics\Autopilot'
+if ($ap -and $ap.CloudAssignedTenantDomain) { $mgmt.mdm += "Windows Autopilot ($($ap.CloudAssignedTenantDomain))" }
+elseif ($ap -and $ap.CloudAssignedTenantId) { $mgmt.mdm += 'Windows Autopilot (company registered)' }
 $r.management = $mgmt
 
 # --- BIOS / firmware passwords ----------------------------------------------

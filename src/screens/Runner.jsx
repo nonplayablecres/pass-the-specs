@@ -124,7 +124,7 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
               <div className="card-head-text">
                 <span className="eyebrow">{check.section}</span>
                 <div className="card-title-row">
-                  <span className="card-icon" key={check.id}><CheckIcon check={check} size={48} /></span>
+                  <span className="card-icon" key={check.id}><CheckIcon check={check} size={32} /></span>
                   <h1 className="card-title">{check.title}</h1>
                 </div>
                 <p className="card-how">{check.how}</p>
@@ -135,34 +135,6 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
             {check.hint && <div className="hint">{check.hint}</div>}
             <Tool check={check} isMac={isMac} info={info} report={report} model={model} setModel={setModel} phone={phone} onBack={() => setIdx((i) => Math.max(0, i - 1))} progress={{ items, results, idx }} />
 
-            <div className="answer">
-              <button type="button" className={'a-fail' + (r && r.status === 'fail' ? ' on' : '')} onClick={() => answer('fail')}>FAIL <span className="key">F</span></button>
-              <button type="button" className={'a-pass' + (r && r.status === 'pass' ? ' on' : '')} onClick={() => answer('pass')}>PASS <span className="key">{['keys', 'keysFull', 'media'].includes(check.tool) ? '' : 'ENTER'}</span></button>
-              {check.tool === 'phone' && <button type="button" className={'a-na' + (r && r.status === 'skip' ? ' on' : '')} onClick={() => answer('skip')}>SKIP ›</button>}
-            </div>
-
-            <nav className="step-nav" aria-label="Steps">
-              <button type="button" className="step-nav-btn" onClick={() => { setIdx((i) => Math.max(0, i - 1)); setNoteOpen(false); }} disabled={idx === 0}>
-                <span className="step-nav-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></span>
-                <span className="step-nav-text"><small>PREVIOUS</small><b>{idx > 0 ? items[idx - 1].title : 'First check'}</b></span>
-              </button>
-              <div className="step-nav-mid">
-                <button type="button" className="step-nav-chip" onClick={() => setListOpen(true)}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>ALL CHECKS
-                </button>
-                {noteOpen || (r && r.note) ? (
-                  <input className="note-input" autoFocus={noteOpen} placeholder="Note, e.g. small scratch on lid" value={(r && r.note) || ''} onChange={(e) => setNote(check.id, e.target.value)} />
-                ) : (
-                  <button type="button" className="step-nav-chip" onClick={() => setNoteOpen(true)}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>ADD NOTE
-                  </button>
-                )}
-              </div>
-              <button type="button" className="step-nav-btn next" onClick={() => { setIdx((i) => Math.min(items.length, i + 1)); setNoteOpen(false); }} disabled={idx >= items.length - 1}>
-                <span className="step-nav-text"><small>NEXT · NO ANSWER</small><b>{idx < items.length - 1 ? items[idx + 1].title : 'Last check'}</b></span>
-                <span className="step-nav-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg></span>
-              </button>
-            </nav>
           </div>
         ) : (
           <div className="card done-card">
@@ -170,7 +142,7 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
               <div className="card-head-text">
                 <span className="done-tag">✓ ALL CLEAR</span>
                 <div className="card-title-row">
-                  <span className="card-icon done"><CheckIcon size={48} /></span>
+                  <span className="card-icon done"><CheckIcon size={32} /></span>
                   <h1 className="card-title">Checks done</h1>
                 </div>
                 <p className="card-how">Every check has an answer. See the result to pick the grade and print the label.</p>
@@ -184,6 +156,36 @@ export default function Runner({ items: rawItems, results, setResult, setNote, o
           </div>
         )}
       </main>
+
+      {check && (
+        <footer className="answer-bar" aria-label="Answer">
+          <button type="button" className="bar-back" onClick={() => { setIdx((i) => Math.max(0, i - 1)); setNoteOpen(false); }} disabled={idx === 0} title="Previous check">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            <span>{idx > 0 ? items[idx - 1].title : 'First check'}</span>
+          </button>
+          <button type="button" className="bar-link" onClick={() => setListOpen(true)}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>All checks
+          </button>
+          {noteOpen || (r && r.note) ? (
+            <input className="note-input" autoFocus={noteOpen} placeholder="Note, e.g. small scratch on lid" value={(r && r.note) || ''} onChange={(e) => setNote(check.id, e.target.value)} />
+          ) : (
+            <button type="button" className="bar-link" onClick={() => setNoteOpen(true)}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Note
+            </button>
+          )}
+          <span className="bar-gap" />
+          {idx < items.length - 1 && (
+            <button type="button" className="bar-link" onClick={() => { setIdx((i) => Math.min(items.length, i + 1)); setNoteOpen(false); }} title="Move on without answering">
+              Skip to {items[idx + 1].title} ›
+            </button>
+          )}
+          <div className="answer-btns">
+            {check.tool === 'phone' && <button type="button" className={'a-na' + (r && r.status === 'skip' ? ' on' : '')} onClick={() => answer('skip')}>SKIP</button>}
+            <button type="button" className={'a-fail' + (r && r.status === 'fail' ? ' on' : '')} onClick={() => answer('fail')}>FAIL <span className="key">F</span></button>
+            <button type="button" className={'a-pass' + (r && r.status === 'pass' ? ' on' : '')} onClick={() => answer('pass')}>PASS {['keys', 'keysFull', 'media'].includes(check.tool) ? null : <span className="key">ENTER</span>}</button>
+          </div>
+        </footer>
+      )}
 
       {listOpen && (
         <Checklist items={items} results={results} currentId={check ? check.id : null}

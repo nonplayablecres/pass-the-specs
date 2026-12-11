@@ -22,6 +22,7 @@ export default function Mic({ report }) {
   const streamRef = useRef(null);
   const dbRef = useRef(-90); // the level right now, in dB
   const [ready, setReady] = useState(0);
+  const openedAt = useRef(0);
   const [auto, setAuto] = useState(null); // null | 'saying' | { heard }
 
   // Something plugged in while this is open (a headset in the jack, a USB mic):
@@ -52,6 +53,7 @@ export default function Mic({ report }) {
     openMedia('microphone', { audio }).then((stream) => {
       if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
+      openedAt.current = Date.now();
       ctx = new AudioContext();
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const analyser = ctx.createAnalyser();
@@ -90,8 +92,11 @@ export default function Mic({ report }) {
   // By itself, a second after the step opens: the laptop says "Microphone test, one, two, three"
   // through its speakers while it records, then plays the recording back. Heard clearly = PASS.
   // (A headset plays it in the ears, so the mic can't hear it: then the tester speaks instead.)
+  const runningRef = useRef(false);
+  const autoRan = useRef(false);
   const runAuto = async () => {
-    if (!streamRef.current || !window.speechSynthesis || !window.MediaRecorder) return;
+    if (runningRef.current || !streamRef.current || !window.speechSynthesis || !window.MediaRecorder) return;
+    runningRef.current = true;
     setAuto('saying');
     // Background level over half a second first
     const bg = [];
@@ -115,6 +120,7 @@ export default function Mic({ report }) {
     clearInterval(watch);
     await new Promise((r) => { rec.onstop = r; rec.stop(); });
     const heard = peak > -50 && peak - base > 15;
+    runningRef.current = false;
     setAuto({ heard });
     if (heard && report) report('pass', 'Heard the spoken test phrase clearly (auto)');
     const a = new Audio(URL.createObjectURL(new Blob(chunks)));
@@ -122,11 +128,14 @@ export default function Mic({ report }) {
     a.onended = () => setState('idle');
     a.play().catch(() => setState('idle'));
   };
+  // Only once per visit: the first time the mic is allowed, Windows can re-list the
+  // devices and the stream re-opens, which used to start the phrase a second time.
   useEffect(() => {
-    if (!ready) return undefined;
-    const t = setTimeout(runAuto, 1000);
-    return () => { clearTimeout(t); if (window.speechSynthesis) window.speechSynthesis.cancel(); };
+    if (!ready || autoRan.current) return undefined;
+    const t = setTimeout(() => { autoRan.current = true; runAuto(); }, 1000);
+    return () => clearTimeout(t);
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (window.speechSynthesis) window.speechSynthesis.cancel(); }, []);
 
   const record = () => {
     if (!streamRef.current) return;
@@ -154,15 +163,17 @@ export default function Mic({ report }) {
     );
   }
   const lit = Math.round(level * 20);
-  const silent = quiet != null && quiet <= -89 && level < 0.01; // nothing at all coming in: muted or not working
+  // Nothing at all coming in for a few seconds: muted or not working. (A fresh mic sends
+  // pure silence for its first moments, so don't judge straight away.)
+  const silent = quiet != null && quiet <= -89 && level < 0.01 && auto !== 'saying' && state === 'idle' && Date.now() - openedAt.current > 4000;
   const quietCls = quiet == null ? '' : silent ? 'bad' : quiet <= QUIET_OK ? 'ok' : quiet >= QUIET_BAD ? 'bad' : 'meh';
   return (
     <div className="tool" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {picker}
       {switched && <div className="hint">✓ Switched to <b>{switched}</b> (just plugged in).</div>}
-      {auto && (
-        <div className={auto === 'saying' ? 'hint' : auto.heard ? 'hint ok' : 'warn'} role="status">
-          {auto === 'saying' ? '🔊 Saying “Microphone test, one, two, three” and recording…'
+      {(
+        <div className={!auto || auto === 'saying' ? 'hint' : auto.heard ? 'hint ok' : 'warn'} role="status">
+          {!auto ? 'Getting the microphone ready…' : auto === 'saying' ? '🔊 Saying “Microphone test, one, two, three” and recording…'
             : auto.heard ? '✓ Heard it clearly. Listen to the playback for crackle or muffling.'
               : 'Didn’t hear the spoken phrase (a headset plays it in the ears). Press Record and say something yourself.'}
         </div>
@@ -175,7 +186,7 @@ export default function Mic({ report }) {
         <button type="button" className="btn" onClick={record} disabled={state !== 'idle' || auto === 'saying'}>
           {state === 'recording' ? '● Recording…' : state === 'playing' ? '▶ Playing back' : '● Record 3 sec + play back'}
         </button>
-        <span className={'quiet ' + quietCls} title="How loud it is when nobody is talking. Lower is better.">
+        <span className={'quiet ' + quietCls} style={{ minWidth: 168 }} title="How loud it is when nobody is talking. Lower is better.">
           QUIET LEVEL <b className="pixel">{quiet == null ? '…' : Math.round(quiet) + ' dB'}</b>
           <small>{quiet == null ? 'measuring' : silent ? 'no sound at all (muted?)' : quietCls === 'ok' ? 'clean' : quietCls === 'bad' ? 'hiss / hum' : 'a little noisy'}</small>
         </span>
