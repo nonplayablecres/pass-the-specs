@@ -1,5 +1,9 @@
-# Builds the app on GitHub's computers and publishes a Release with the Windows exe,
-# the Mac app and the update file. It releases by itself whenever the version number in
+# Builds the apps on GitHub's computers and publishes a Release with:
+#   PassTheSpecs-USB-stick.zip  everything for the USB stick (Windows app, Mac app, Start on Mac, guide)
+#   PassTheSpecsHub-Windows.zip the hub (main PC)
+#   PassTheSpecs-Windows.zip    the laptop / desktop app on its own
+#   PassTheSpecs-Mac.zip        the Mac app on its own
+#   pts-ui.zip                  the screens, for the apps' own auto-update It releases by itself whenever the version number in
 # package.json goes up on main (no tag to make by hand). Pushing a v* tag still works too.
 # The release stays a hidden draft until both builds have finished, so nobody (and no
 # auto-update) sees a half-finished one. "Run workflow" by hand = test build, no release.
@@ -79,24 +83,27 @@ jobs:
       # Two apps from the same code: the Hub (main PC) and Pass the Specs (laptops / desktops)
       - run: node scripts/dist.js hub win
       - run: node scripts/dist.js machine win
-      # Also ship the unpacked folders: they start instantly (the single exe unpacks itself every launch)
+      # Each app as one folder in a zip: extract it, double-click the exe inside (starts straight away)
       - run: |
-          Compress-Archive -Path "release/hub/win-unpacked/*" -DestinationPath "release/PassTheSpecsHub-win-folder.zip"
-          Compress-Archive -Path "release/machine/win-unpacked/*" -DestinationPath "release/PassTheSpecs-win-folder.zip"
+          New-Item -ItemType Directory -Force "release/zip/hub", "release/zip/machine" | Out-Null
+          Copy-Item "release/hub/win-unpacked" "release/zip/hub/Pass the Specs Hub" -Recurse
+          Copy-Item "release/machine/win-unpacked" "release/zip/machine/Pass the Specs" -Recurse
+          Compress-Archive -Path "release/zip/hub/Pass the Specs Hub" -DestinationPath "release/PassTheSpecsHub-Windows.zip"
+          Compress-Archive -Path "release/zip/machine/Pass the Specs" -DestinationPath "release/PassTheSpecs-Windows.zip"
         shell: pwsh
       - name: Add to the release
         if: needs.version.outputs.release == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.version.outputs.tag }}" release/hub/PassTheSpecsHub.exe release/machine/PassTheSpecs.exe release/PassTheSpecsHub-win-folder.zip release/PassTheSpecs-win-folder.zip release/pts-ui.zip --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ needs.version.outputs.tag }}" release/PassTheSpecsHub-Windows.zip release/PassTheSpecs-Windows.zip release/pts-ui.zip --clobber --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@v4
         if: needs.version.outputs.release != 'true'
         with:
           name: windows-test
           path: |
-            release/hub/PassTheSpecsHub.exe
-            release/machine/PassTheSpecs.exe
+            release/PassTheSpecsHub-Windows.zip
+            release/PassTheSpecs-Windows.zip
 
   build-mac:
     needs: version
@@ -142,16 +149,20 @@ jobs:
             codesign -d -r- "$APP"
             ditto -c -k --keepParent "$APP" release/PassTheSpecs-mac-universal.zip
           fi
+          mv release/PassTheSpecs-mac-*.zip release/PassTheSpecs-Mac.zip
+          # The one-page "how to open it" guide goes inside the zip too
+          cp docs/mac-help/index.html "release/READ ME FIRST - Mac.html"
+          (cd release && zip -q PassTheSpecs-Mac.zip "READ ME FIRST - Mac.html")
       - name: Add to the release
         if: needs.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.version.outputs.tag }}" release/PassTheSpecs-mac-*.zip --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ needs.version.outputs.tag }}" release/PassTheSpecs-Mac.zip --clobber --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@v4
         if: needs.version.outputs.release != 'true'
         with:
           name: mac-test
-          path: release/PassTheSpecs-mac-*.zip
+          path: release/PassTheSpecs-Mac.zip
 
   # Both builds worked: make the release public (this is when auto-update sees it)
   publish:
@@ -159,6 +170,29 @@ jobs:
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      # Everything for the USB stick in one zip: extract it onto the stick and it's ready.
+      #   Pass the Specs/            Windows app (double-click "Pass the Specs.exe")
+      #     PassTheSpecs-Mac.zip     the Mac app, kept zipped (unzipping on Windows breaks Mac apps)
+      #     Start on Mac.command     double-click on a Mac: copies the app over and opens it
+      #     READ ME FIRST - Mac.html the one-page guide
+      #     pts-for-hub/             the hub's code lands here; reports wait here if the hub's out of reach
+      - name: Make the USB stick zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.version.outputs.tag }}"
+          mkdir -p dl stick-out
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dl --pattern 'PassTheSpecs-Windows.zip' --pattern 'PassTheSpecs-Mac.zip'
+          (cd stick-out && unzip -q ../dl/PassTheSpecs-Windows.zip)
+          DIR="stick-out/Pass the Specs"
+          test -f "$DIR/Pass the Specs.exe"
+          cp dl/PassTheSpecs-Mac.zip "$DIR/"
+          cp "stick/Start on Mac.command" "$DIR/" && chmod +x "$DIR/Start on Mac.command"
+          cp docs/mac-help/index.html "$DIR/READ ME FIRST - Mac.html"
+          mkdir -p "$DIR/pts-for-hub" && cp stick/pts-for-hub/README.txt "$DIR/pts-for-hub/"
+          (cd stick-out && zip -q -r -y ../PassTheSpecs-USB-stick.zip "Pass the Specs")
+          gh release upload "$TAG" PassTheSpecs-USB-stick.zip --clobber --repo "$GITHUB_REPOSITORY"
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "${{ needs.version.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest

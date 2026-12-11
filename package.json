@@ -1,14 +1,14 @@
 {
   "name": "pass-the-specs",
   "productName": "Pass the Specs",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Fast, guided device testing for the shop floor. Releases itself when this version number goes up.",
   "author": "Pass the Specs",
   "private": true,
   "main": "electron/main.js",
   "pts": {
     "githubRepo": "nonplayablecres/pass-the-specs",
-    "minShell": "0.3.1"
+    "minShell": "0.3.2"
   },
   "scripts": {
     "dev": "concurrently -k -n ui,app -c red,gray \"vite\" \"wait-on tcp:5173 && cross-env PTS_DEV=1 electron .\"",
@@ -48,11 +48,8 @@
       "output": "release"
     },
     "win": {
-      "target": "portable",
+      "target": "dir",
       "requestedExecutionLevel": "highestAvailable"
-    },
-    "portable": {
-      "artifactName": "PassTheSpecs.exe"
     },
     "mac": {
       "target": "zip",

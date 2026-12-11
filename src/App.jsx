@@ -384,7 +384,7 @@ export default function App() {
       )}
       {update && update.status === 'needs-exe' && (
         <div className="update-bar">
-          <span>Version <b>v{update.version}</b> is out and needs the new exe.</span>
+          <span>Version <b>v{update.version}</b> is out and needs the new download.</span>
           <button type="button" className="btn light" style={{ minHeight: 40 }} onClick={() => bridge.openRelease(update.url)}>GET IT</button>
         </div>
       )}

@@ -144,7 +144,7 @@ function leaveCodeOnSticks(code, roots) {
     const places = [root];
     try { for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) places.push(path.join(root, d.name)); } catch { continue; }
     for (const dir of places) {
-      const ours = ['PassTheSpecs.exe', 'Pass the Specs.app', 'pts-for-hub'].some((f) => { try { return fs.existsSync(path.join(dir, f)); } catch { return false; } });
+      const ours = ['Pass the Specs.exe', 'Start on Mac.command', 'PassTheSpecs-Mac.zip', 'PassTheSpecs.exe', 'Pass the Specs.app', 'pts-for-hub'].some((f) => { try { return fs.existsSync(path.join(dir, f)); } catch { return false; } });
       if (!ours) continue;
       try {
         const file = path.join(dir, 'pts-for-hub', 'hub-code.txt');

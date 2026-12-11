@@ -44,7 +44,15 @@ const APP_KIND = ['hub', 'machine'].includes(pkg.ptsKind) ? pkg.ptsKind : (proce
 function appFolder() {
   if (process.env.PORTABLE_EXECUTABLE_DIR) return process.env.PORTABLE_EXECUTABLE_DIR;
   if (!app.isPackaged) return path.join(__dirname, '..', '.pts-dev');
-  if (process.platform === 'darwin') return path.resolve(path.dirname(process.execPath), '..', '..', '..');
+  if (process.platform === 'darwin') {
+    const beside = path.resolve(path.dirname(process.execPath), '..', '..', '..');
+    // Started by "Start on Mac" from a USB stick: reports go back to the stick (it left its path here)
+    try {
+      const stick = fs.readFileSync(path.join(beside, 'pts-data-folder.txt'), 'utf8').trim();
+      if (stick && fs.existsSync(stick)) { fs.accessSync(stick, fs.constants.W_OK); return stick; }
+    } catch { /* not from a stick, or it's been unplugged */ }
+    return beside;
+  }
   return path.dirname(process.execPath);
 }
 

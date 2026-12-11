@@ -2,25 +2,39 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pass the Specs · get the app</title>
 <style>
-  body { margin: 0; background: #111113; color: #f4f4f5; font: 16px/24px system-ui, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 24px; }
-  h1 { margin: 0; font: 800 48px/48px 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; color: #ff2d3a; }
-  h2 { margin: 0 0 8px; font-size: 18px; }
-  section { background: #18181b; border: 1px solid #2c2c33; border-radius: 8px; padding: 20px; }
-  code { display: block; background: #0a0a0b; border: 1px solid #3f3f46; border-radius: 6px; padding: 12px 16px; font: 15px/22px ui-monospace, Menlo, monospace; color: #fff; overflow-x: auto; user-select: all; }
-  p { margin: 8px 0 0; color: #a1a1aa; }
-  a { color: #ff4d55; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111113; color: #f4f4f5; font: 16px/24px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 56px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { margin: 0 0 4px; font: 800 44px/44px "Arial Narrow", "Helvetica Neue", sans-serif; text-transform: uppercase; }
+  h1 span { color: #ff2d3a; }
+  h2 { margin: 0 0 6px; font-size: 18px; line-height: 24px; }
+  section { background: #18181b; border: 1px solid #2c2c33; border-radius: 10px; padding: 18px 20px; }
+  section.main { border-color: #16a34a; }
+  ol { margin: 6px 0 0; padding-left: 22px; } li { margin: 2px 0; }
+  a { color: #ff4d55; font-weight: 700; }
+  a.dl { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 44px; padding: 0 16px; border-radius: 6px; background: linear-gradient(180deg, #ec1c26, #d10f18); color: #fff; text-decoration: none; }
+  .cmd { display: flex; gap: 8px; margin-top: 8px; }
+  code { flex: 1; display: block; padding: 10px 12px; border-radius: 6px; background: #0a0a0b; border: 1px solid #3f3f46; color: #fff; font: 14px/20px ui-monospace, Menlo, monospace; user-select: all; overflow-x: auto; white-space: nowrap; }
+  button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 6px; border: 1px solid #3f3f46; background: #1f1f23; color: #fff; font-weight: 800; cursor: pointer; }
+  p { margin: 6px 0 0; color: #a1a1aa; font-size: 14px; line-height: 20px; }
 </style></head>
 <body><main>
-  <h1>Pass the Specs</h1>
-  <section><h2>Mac or iMac being tested</h2>
-    <code>curl -fsSL nonplayablecres.github.io/pass-the-specs/mac | bash</code>
-    <p>Open Terminal (⌘ Space, type Terminal), paste, press Return. It downloads the app, gets it past the “unidentified developer” block and opens it. Add the hub code on the end to link straight away: <b>| bash -s K7P4-9XQ2</b></p></section>
-  <section><h2>Windows laptop or desktop being tested</h2>
-    <code>irm nonplayablecres.github.io/pass-the-specs/win | iex</code>
-    <p>Open PowerShell (Start, type PowerShell), paste, press Enter. Or download <a href="https://github.com/nonplayablecres/pass-the-specs/releases/latest/download/PassTheSpecs.exe">PassTheSpecs.exe</a> and choose More info › Run anyway.</p></section>
-  <section><h2>Hub (the main PC)</h2>
-    <p style="margin:0">Download <a href="https://github.com/nonplayablecres/pass-the-specs/releases/latest/download/PassTheSpecsHub.exe">PassTheSpecsHub.exe</a> once and keep it there. It updates itself.</p></section>
-  <section><h2>iPhone</h2>
-    <p style="margin:0">Scan the QR code on the hub’s Phone screen with the iPhone’s camera.</p></section>
+  <h1>Pass the <span>Specs</span></h1>
+  <section class="main"><h2>1 · The USB stick (laptops, desktops and Macs)</h2>
+    <a class="dl" href="https://github.com/nonplayablecres/pass-the-specs/releases/latest/download/PassTheSpecs-USB-stick.zip">Download PassTheSpecs-USB-stick.zip</a>
+    <ol><li>Right-click it › <b>Extract All…</b> › <b>Browse…</b> › pick the USB stick › <b>Extract</b>.</li>
+      <li>Plug the stick into the hub PC once (hub app open): it adds the hub’s code, so everything links by itself.</li>
+      <li><b>Windows:</b> on the stick open <b>Pass the Specs</b> › double-click <b>Pass the Specs.exe</b>. <b>Mac:</b> double-click <b>Start on Mac</b>.</li></ol></section>
+  <section><h2>2 · The hub (the main PC)</h2>
+    <a class="dl" href="https://github.com/nonplayablecres/pass-the-specs/releases/latest/download/PassTheSpecsHub-Windows.zip">Download PassTheSpecsHub-Windows.zip</a>
+    <ol><li>Right-click › <b>Extract All…</b> › choose the Desktop › <b>Extract</b>.</li>
+      <li>Open <b>Pass the Specs Hub</b> › double-click <b>Pass the Specs Hub.exe</b>. It updates itself.</li>
+      <li>For iPhones over USB, install the free <b>Apple Devices</b> app (Microsoft Store) once.</li></ol></section>
+  <section><h2>Mac without the stick</h2>
+    <p>Open Terminal (⌘ Space, type Terminal), paste this, press Return. <a href="mac-help/">One-page Mac guide</a></p>
+    <div class="cmd"><code id="m">curl -fsSL nonplayablecres.github.io/pass-the-specs/mac | bash</code><button onclick="navigator.clipboard.writeText(document.getElementById('m').textContent).then(()=>this.textContent='COPIED ✓')">COPY</button></div></section>
+  <section><h2>Windows without the stick</h2>
+    <p>Open PowerShell (Start, type PowerShell), paste this, press Enter.</p>
+    <div class="cmd"><code id="w">irm nonplayablecres.github.io/pass-the-specs/win | iex</code><button onclick="navigator.clipboard.writeText(document.getElementById('w').textContent).then(()=>this.textContent='COPIED ✓')">COPY</button></div></section>
+  <section><h2>iPhone</h2><p style="margin:0">Pick Phone on the hub and scan its QR code with the iPhone’s camera.</p></section>
 </main></body></html>

@@ -271,7 +271,7 @@ export default function Drive({ step, report: reportStep, model, setModel }) {
   }, []);
 
   if (!bridge.hasDrives || s.error === 'old-app') {
-    return <div className="warn">The drive tester needs the newest app. Download it once from the latest release (the exe or the Mac app), then it keeps itself up to date.</div>;
+    return <div className="warn">The drive tester needs the newest app. Download it once from the latest release, then it keeps itself up to date.</div>;
   }
   if (s.error) return <div className="warn">{s.error}<button type="button" className="btn" style={{ alignSelf: 'flex-start', minHeight: 40 }} onClick={loadDrives}>Try again</button></div>;
   if (!s.drives) return <div className="hint"><span className="dot wait" style={{ display: 'inline-block' }} /> Looking for drives…</div>;
