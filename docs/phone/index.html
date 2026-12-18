@@ -1,0 +1,821 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a0a0b">
+<title>Pass the Specs · phone test</title>
+<!--
+  What the phone shows during the test. Served by the Hub (over the USB cable on Android).
+  The Hub decides which step is showing; this page shows it, runs what it can by itself
+  (camera, sounds, motion, touch) and sends the answers back. PASS / FAIL / SKIP here or on
+  the PC both move the test on.
+-->
+<style>
+  :root { --bg: #111113; --deep: #0a0a0b; --panel: #18181b; --line: #2c2c33; --line2: #3f3f46; --text: #f4f4f5; --text2: #d4d4d8; --muted: #a1a1aa;
+    --red: #e3121c; --red-t: #ff4d55; --ink: #ff2d3a; --green: #16a34a; --green-t: #22c55e; --amber: #f59e0b;
+    --cond: 'Barlow Condensed', 'sans-serif-condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif; --pix: monospace; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, Roboto, sans-serif; font-size: 16px; line-height: 24px; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; background-image: radial-gradient(120% 40% at 50% -5%, rgba(227,18,28,0.16), transparent 70%); }
+  button { font: inherit; color: inherit; cursor: pointer; border-radius: 0; }
+  #app { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 100%; }
+  .top { padding: 16px 16px 8px; background: var(--deep); }
+  .top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+  .brand { font-family: var(--cond); font-weight: 800; font-size: 20px; color: var(--ink); letter-spacing: 1px; }
+  .count { font-family: var(--pix); font-size: 12px; color: var(--muted); }
+  .skip { min-height: 32px; padding: 0 12px; background: transparent; border: 1px solid var(--line2); color: var(--text2); font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+  .dots { display: flex; gap: 4px; padding-top: 8px; }
+  .dots span { flex: 1 1 0; height: 4px; background: var(--line2); }
+  .dots span.done { background: var(--green-t); }
+  .dots span.now { background: var(--text); animation: pulse 1.4s ease-in-out infinite; }
+  .head { padding: 16px 20px 4px; display: flex; flex-direction: column; gap: 4px; }
+  .eyebrow { font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 2px; color: var(--red-t); text-transform: uppercase; }
+  h1 { margin: 0; font-family: var(--cond); font-weight: 800; font-size: 48px; line-height: 44px; text-transform: uppercase; }
+  .sub { margin: 4px 0 0; font-size: 16px; line-height: 24px; color: var(--text2); }
+  .body { flex: 1 1 auto; padding: 8px 20px; display: flex; flex-direction: column; gap: 8px; }
+  .rows { display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid #26262b; }
+  .row .name { flex: 1 1 auto; font-weight: 700; }
+  .row .note { font-size: 12px; color: var(--muted); }
+  .mark { width: 24px; height: 24px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--line2); }
+  .mark.pass { background: var(--green-t); border-color: var(--green-t); }
+  .mark.pass::after { content: ''; width: 10px; height: 5px; border-left: 3px solid #0a0a0b; border-bottom: 3px solid #0a0a0b; transform: translateY(-1px) rotate(-45deg); }
+  .mark.now { border-color: var(--red); }
+  .mark.now::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: pulse 1.2s ease-in-out infinite; }
+  .mark.fail { background: var(--red); border-color: var(--red); }
+  .mark.fail::after { content: '✕'; color: #fff; font-size: 13px; font-weight: 900; }
+  .answer { padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+  .answer.over { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(10,10,11,0.9); z-index: 5; }
+  .again { min-height: 48px; background: transparent; border: 1px solid var(--line2); color: var(--text2); font-size: 14px; font-weight: 800; letter-spacing: 1px; }
+  .start { min-height: 56px; background: var(--text); color: #111113; border: 0; font-family: var(--cond); font-weight: 800; font-size: 24px; letter-spacing: 1px; }
+  .pf { display: grid; grid-template-columns: 1fr 2fr; gap: 4px; }
+  .b-fail { min-height: 64px; background: transparent; color: var(--red-t); border: 2px solid var(--red); font-family: var(--cond); font-weight: 800; font-size: 28px; letter-spacing: 2px; }
+  .b-pass { min-height: 64px; background: var(--green); color: #fff; border: 0; font-family: var(--cond); font-weight: 800; font-size: 28px; letter-spacing: 2px; }
+  .b-pass.ready { box-shadow: 0 0 0 4px rgba(34,197,94,0.35); }
+  /* Same finish as the PC app: slightly rounded, soft top light, no flat blocks */
+  .skip, .again, .start, .b-fail, .b-pass { border-radius: 8px; -webkit-appearance: none; }
+  .skip { border-radius: 6px; border-color: #34343b; background: #18181b; }
+  .again { background: linear-gradient(180deg, #1f1f23, #19191c); border-color: #34343b; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); }
+  .start { background: linear-gradient(180deg, #ffffff, #e4e4e7); box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(0,0,0,0.4); }
+  .b-fail { background: rgba(227,18,28,0.06); border-color: rgba(227,18,28,0.75); }
+  .b-pass { background: linear-gradient(180deg, #19b04f, #138a3e); box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 4px 16px rgba(22,163,74,0.25); }
+  .b-pass.ready { box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 0 0 4px rgba(34,197,94,0.35); }
+  .skip:active, .again:active, .start:active, .b-fail:active, .b-pass:active { filter: brightness(0.9); }
+  .hint { font-size: 12px; line-height: 16px; color: var(--muted); text-align: center; }
+  .big-icon { display: flex; justify-content: center; padding: 24px 0; line-height: 0; }
+  .centre { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+  .stamp { transform: rotate(-4deg); border: 5px solid var(--green-t); padding: 4px 16px; font-family: var(--cond); font-weight: 800; font-size: 56px; line-height: 56px; color: var(--green-t); }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+  .chip { padding: 4px 8px; border: 1px solid #2f5c3d; background: rgba(34,197,94,0.08); color: var(--green-t); font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+  .full { position: fixed; inset: 0; z-index: 1; touch-action: none; }
+  .grid { position: fixed; left: 0; right: 0; top: 0; bottom: 152px; display: grid; gap: 1px; background: var(--line); touch-action: none; z-index: 1; }
+  .grid div { background: var(--bg); }
+  .grid div.on { background: var(--red); }
+  .fbtn { border: 0; border-radius: 6px; min-height: 36px; font-weight: 800; }
+  .float { position: fixed; z-index: 4; padding: 8px 12px; background: rgba(0,0,0,0.65); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 16px; }
+  .shot { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shot span { position: absolute; left: 6px; bottom: 6px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.7); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 1px; }
+  .shot.dark span { background: rgba(227,18,28,0.9); }
+  .big-shot { position: fixed; inset: 0; z-index: 9; background: #000; display: flex; align-items: center; justify-content: center; }
+  .big-shot img { max-width: 100%; max-height: 100%; }
+  .big-shot b { position: fixed; top: 16px; left: 16px; color: #fff; font-size: 13px; letter-spacing: 1px; }
+  .flash-row { margin: 4px 16px 0; }
+  .sum { display: flex; flex-direction: column; gap: 0; padding: 0 16px; }
+  .sum div { display: flex; align-items: center; gap: 10px; min-height: 36px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .sum div span:last-child { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+  .lenses { position: fixed; top: 16px; left: 16px; right: 96px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 4; }
+  .lens { padding: 8px 10px; font-size: 12px; font-weight: 800; letter-spacing: 1px; background: rgba(0,0,0,0.55); color: var(--text2); }
+  .lens.done { background: rgba(22,163,74,0.9); color: #fff; }
+  .lens.now { background: var(--text); color: #111113; }
+  .thumbs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+  .thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #000; }
+  .meter { display: flex; align-items: center; justify-content: center; gap: 4px; height: 96px; }
+  .meter span { width: 8px; background: var(--red); transition: height 80ms; }
+  .tone { display: flex; align-items: center; gap: 12px; min-height: 56px; border-bottom: 1px solid #26262b; }
+  .tone b { font-family: var(--cond); font-size: 22px; line-height: 22px; }
+  .tone small { display: block; font-size: 12px; color: var(--muted); }
+  .tone .bar { flex: 0 0 96px; height: 8px; background: #26262b; margin-left: auto; }
+  .tone .bar div { height: 100%; background: var(--amber); width: 0; }
+  .tone { transition: background 200ms ease; padding: 0 8px; margin: 0 -8px; border-radius: 6px; }
+  .tone.playing { background: rgba(245,158,11,0.08); }
+  .tone.pass { background: rgba(34,197,94,0.10); }
+  .tone.pass b { color: var(--green-t); }
+  .tone.pass .bar div { background: var(--green-t); width: 100%; }
+  .mark.miss { border-color: var(--amber); }
+  .pad { position: relative; width: 240px; height: 240px; margin: 8px auto; border-radius: 50%; background: var(--panel); border: 3px solid var(--line2); }
+  .pad i { position: absolute; width: 24px; height: 24px; border-radius: 50%; background: var(--line2); }
+  .pad i.done { background: var(--green-t); }
+  .ball { position: absolute; width: 36px; height: 36px; border-radius: 50%; background: var(--text); left: 102px; top: 102px; }
+  .wait-screen { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0 32px; text-align: center; color: var(--text2); }
+  .wait-screen b { font-family: var(--cond); font-size: 28px; line-height: 28px; color: var(--text); text-transform: uppercase; }
+  .spin { width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; border: 3px solid #2c2c33; border-top-color: var(--red); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  /* v2: compact, fits Safari's visible area, slim top bar, tap-to-tick rows */
+  html, body { height: auto; min-height: 100%; font-size: 14px; line-height: 20px; }
+  #app { min-height: 100dvh; }
+  .top { padding: 0; background: var(--deep); border-bottom: 1px solid #222227; position: sticky; top: 0; z-index: 6; }
+  .brandrow { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px 16px; }
+  .brand { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+  .end { min-height: 32px; padding: 0 10px; background: transparent; border: 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+  .prog { height: 3px; background: #26262b; } .prog div { height: 3px; background: var(--green-t); }
+  .nav { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px; }
+  .nav-b { min-height: 36px; padding: 0 10px; background: transparent; border: 0; color: var(--text); font-size: 13px; font-weight: 700; border-radius: 6px; }
+  .nav-b:disabled { color: #52525b; }
+  .count { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 700; color: var(--text2); }
+  .head { padding: 14px 16px 6px; }
+  .eyebrow { font-size: 11px; }
+  h1 { font-size: 30px; line-height: 30px; }
+  .sub { font-size: 14px; line-height: 20px; margin: 2px 0 0; }
+  .body { padding: 6px 16px; gap: 6px; }
+  .row { min-height: 40px; gap: 10px; }
+  .mark { width: 20px; height: 20px; }
+  .trow { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 2px; background: transparent; border: 0; border-bottom: 1px solid #26262b; text-align: left; border-radius: 0; }
+  .trow .name { flex: 1 1 auto; font-weight: 700; } .trow .note { font-size: 12px; color: var(--muted); }
+  .auto { padding: 2px 6px; border-radius: 4px; background: rgba(34,197,94,0.14); color: var(--green-t); font-size: 10px; font-weight: 800; letter-spacing: 1px; }
+  .tlabel { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; padding-top: 4px; }
+  .answer { padding: 8px 16px calc(12px + env(safe-area-inset-bottom)); gap: 6px; margin-top: auto; }
+  .again { min-height: 36px; font-size: 13px; }
+  .start { min-height: 48px; font-size: 22px; }
+  .pf { gap: 6px; }
+  .b-fail, .b-pass { min-height: 44px; font-size: 20px; letter-spacing: 1px; border-width: 1.5px; }
+  .hint { font-size: 11px; }
+  .passing { margin: 0 16px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.5); color: var(--green-t); font-size: 13px; font-weight: 800; letter-spacing: 1px; }
+  .passing span:last-child { margin-left: auto; font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--text2); }
+  .big-icon { padding: 12px 0; } .big-icon svg { width: 100px; height: 100px; }
+  .stamp { font-size: 40px; line-height: 40px; border-width: 4px; }
+  .grid { bottom: 120px; top: 88px; }
+  .modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,0.6); }
+  .modal-box { width: 100%; display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 12px; background: #1e1e22; border: 1px solid #3f3f46; text-align: center; }
+  .modal-box b { font-family: var(--cond); font-size: 24px; } .modal-box .pf { grid-template-columns: 1fr 1fr; }
+  .modal-box button { min-height: 44px; border-radius: 8px; font-weight: 800; border: 1px solid #3f3f46; background: #18181b; }
+  .modal-box .danger { background: linear-gradient(180deg, #ec1c26, #d10f18); border-color: #d10f18; color: #fff; }
+</style>
+</head>
+<body>
+<div id="app"><div class="wait-screen"><span class="spin"></span><b>Connecting to the hub…</b><span>Keep this page open.</span></div></div>
+<script>
+(() => {
+  // Two ways in: Android over the USB cable (served by the hub, ?s=serial), or an iPhone from the
+  // web with the hub's code after # (never sent to any server). iPhones talk to the hub through
+  // the relay, everything locked with the code.
+  const HASH = new URLSearchParams(location.hash.slice(1));
+  const CODE = (HASH.get('c') || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const REMOTE = CODE.length === 8;
+  const RELAY = (HASH.get('r') || 'https://ntfy.sh').replace(/\/$/, '');
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let S = new URLSearchParams(location.search).get('s') || '';
+  if (REMOTE && /^iphone-[a-z0-9]{8,40}$/.test(HASH.get('s') || '')) {
+    S = HASH.get('s'); // the QR of an iPhone plugged into the hub: this page belongs to that phone
+    try { localStorage.setItem('pts-phone-id', S); } catch (e) { /* fine */ }
+  } else if (REMOTE) {
+    try { S = localStorage.getItem('pts-phone-id') || ''; } catch (e) { /* private mode */ }
+    if (!/^iphone-[a-z0-9]{8,40}$/.test(S)) { S = 'iphone-' + Math.random().toString(36).slice(2, 10).padEnd(8, '0'); try { localStorage.setItem('pts-phone-id', S); } catch (e) { /* fine */ } }
+  }
+  const IPAD = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // iPads with a Home button are the 4:3 ones (except the 12.9" Pro, which can be either)
+  const IPAD_HOME = IPAD && (() => { const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height); return Math.abs(h / w - 4 / 3) < 0.02 && w !== 1024 ? true : Math.abs(h / w - 4 / 3) < 0.02 ? null : false; })();
+  // iPads: no vibration motor, no proximity sensor, no phone calls. Android tablets without a SIM slot: no calls.
+  let STEPS = ['buttons', 'display', 'camera', 'vibration', 'light', 'speakers', 'mic', 'frequency', 'movement', 'call', 'unlock'].filter((st) => !(IPAD && ['vibration', 'light', 'call'].includes(st)));
+  const shapeSteps = () => { const f = (details && details.features) || {}; if (f.telephony === false) STEPS = STEPS.filter((st) => st !== 'call'); };
+  const NAMES = { buttons: 'Buttons', display: 'Display', camera: 'Camera', vibration: 'Vibration', light: 'Light + proximity', speakers: 'Speakers', mic: 'Microphone', frequency: 'Frequency', movement: 'Movement', call: 'Call', unlock: IOS ? 'Face ID / Touch ID' : 'Fingerprint + face' };
+  const app = document.getElementById('app');
+  let details = null;
+  const freqHeard = {}; // frequency step: tones already heard (kept if the screen is drawn again)
+  let step = null;
+  let busy = false;      // after PASS / FAIL / SKIP, until the PC moves us on
+  let cleanup = [];      // stops cameras, sounds and listeners when the step changes
+  const keys = new Set();
+
+  // ---------- Talking to the hub ----------
+  let relayKey = null; let relayTopic = '';
+  const ME = Math.random().toString(16).slice(2, 14);
+  async function relaySetup() {
+    const enc = new TextEncoder();
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('pts-topic:' + CODE)));
+    relayTopic = 'pts' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const base = await crypto.subtle.importKey('raw', enc.encode(CODE), 'PBKDF2', false, ['deriveKey']);
+    relayKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode('pts-relay-v1'), iterations: 100000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function seal(obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, relayKey, new TextEncoder().encode(JSON.stringify(obj))));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    let bin = ''; for (let i = 0; i < all.length; i += 0x8000) bin += String.fromCharCode.apply(null, all.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  async function unseal(text) {
+    try {
+      const b = Uint8Array.from(atob(String(text).trim()), (c) => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, relayKey, b.subarray(12))));
+    } catch (e) { return null; }
+  }
+  async function relayPost(obj, keep) {
+    const body = await seal({ ...obj, from: ME });
+    const big = body.length > 3500;
+    const headers = {};
+    if (!keep) headers.Cache = 'no';
+    if (big) headers.Filename = 'pts.bin';
+    return fetch(`${RELAY}/${relayTopic}`, { method: big ? 'PUT' : 'POST', headers, body }).catch(() => {});
+  }
+  const send = (msg) => (REMOTE
+    ? relayPost({ t: 'phone-send', id: S, body: msg }, msg.type === 'answer' || msg.type === 'photo')
+    : fetch(`/phone/send?s=${encodeURIComponent(S)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) }).catch(() => {}));
+
+  // What an iPhone is, from its screen size (Safari doesn't say the model). The tester can correct it on the hub.
+  function guessIphone() {
+    const w = Math.min(screen.width, screen.height); const hgt = Math.max(screen.width, screen.height); const r = Math.round(devicePixelRatio || 2);
+    const t = { '320x568x2': 'iPhone SE (1st gen)', '375x667x2': 'iPhone SE / 8', '414x736x3': 'iPhone 8 Plus', '375x812x3': 'iPhone X / XS / 11 Pro / 12 mini / 13 mini', '414x896x2': 'iPhone XR / 11', '414x896x3': 'iPhone XS Max / 11 Pro Max', '390x844x3': 'iPhone 12 / 13 / 14 / 16e', '428x926x3': 'iPhone 12 Pro Max / 13 Pro Max / 14 Plus', '393x852x3': 'iPhone 14 Pro / 15 / 15 Pro / 16', '430x932x3': 'iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus', '402x874x3': 'iPhone 16 Pro / 17 / 17 Pro', '440x956x3': 'iPhone 16 Pro Max / 17 Pro Max', '420x912x3': 'iPhone Air' };
+    const ios = (navigator.userAgent.match(/OS (\d+)_(\d+)/) || []).slice(1).join('.');
+    const name = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : (t[`${w}x${hgt}x${r}`] || 'iPhone');
+    return { brand: 'Apple', name, model: name, guess: name.includes('/'), ios, storage: '', imei: '', battery: null, tablet: IPAD, features: IPAD ? { telephony: false } : { face: !/SE|8/.test(name), fingerprint: /SE|8/.test(name) } };
+  }
+
+  // One sound engine for the whole test, started by the first tap (iPhones only allow sound after a tap)
+  let AC = null;
+  const ctxNow = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (AC.state === 'suspended') AC.resume().catch(() => {}); return AC; };
+  ['touchend', 'click'].forEach((t) => document.addEventListener(t, () => ctxNow(), { passive: true }));
+  let motionOk = !(IOS && window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function');
+  const askMotion = () => { if (motionOk) return Promise.resolve(true); return DeviceMotionEvent.requestPermission().then((r) => { motionOk = r === 'granted'; if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); return motionOk; }).catch(() => false); };
+  const answers = {}; // step -> pass | fail | skip, for the summary at the end
+  const answer = (status, detail) => { if (busy) return; busy = true; answers[step] = status; document.querySelectorAll('.b-pass,.b-fail,.skip').forEach((b) => { b.disabled = true; }); send({ type: 'answer', step, status, detail: detail || '' }); };
+  const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
+  const later = (fn, ms) => { const t = setTimeout(fn, ms); cleanup.push(() => clearTimeout(t)); };
+  const stopAll = () => { cleanup.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); cleanup = []; try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* fine */ } };
+
+  function top() {
+    const n = STEPS.indexOf(step) + 1;
+    return `<div class="top"><div class="brandrow"><span class="brand">☑ PASS THE SPECS</span><button class="end" data-end>✕ End</button></div>
+      <div class="prog"><div style="width:${Math.round(((n - 1) / STEPS.length) * 100)}%"></div></div>
+      <div class="nav"><button class="nav-b" data-back ${n === 1 ? 'disabled' : ''}>‹ Back</button><span class="count">${n} of ${STEPS.length}</span><button class="nav-b" data-a="skip">Skip ›</button></div></div>`;
+  }
+  const head = (title, sub) => `<div class="head"><span class="eyebrow">${NAMES[step]}</span><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>`;
+  const bar = ({ again, start, note, over } = {}) => `<div class="answer${over ? ' over' : ''}">${again ? `<button class="again" data-again>${again}</button>` : ''}${start ? `<button class="start" data-start>${start}</button>` : ''}<div class="pf"><button class="b-fail" data-a="fail">FAIL</button><button class="b-pass" data-a="pass">PASS</button></div><span class="hint">${note || 'Pressing either moves on · the PC updates by itself'}</span></div>`;
+  const row = (id, name, note = '', st = '') => `<div class="row" data-row="${id}"><span class="mark ${st}"></span><span class="name">${name}</span><span class="note">${note}</span></div>`;
+  const setRow = (id, st, note) => { const r = app.querySelector(`[data-row="${id}"]`); if (!r) return; r.querySelector('.mark').className = 'mark ' + st; if (note != null) r.querySelector('.note').textContent = note; };
+  const ready = () => { const p = app.querySelector('.b-pass'); if (p) { p.classList.add('ready'); p.textContent = 'PASS ✓'; } };
+  // Everything in this step was detected: say so, then pass and move on after a second (‹ Back undoes it)
+  function autoPass(detail) {
+    if (busy || app.querySelector('.passing')) return;
+    const bar = app.querySelector('.answer');
+    const el = h(`<div class="passing"><span class="mark pass"></span><span>PASSED · NEXT STEP IN 1 SECOND</span><span>‹ Back if wrong</span></div>`);
+    if (bar) bar.parentNode.insertBefore(el, bar); else app.appendChild(el);
+    later(() => answer('pass', detail || 'detected automatically'), 1000);
+  }
+  // Rows the tester taps as each thing works (auto rows tick themselves). All ticked = PASS lights up.
+  let ticks = new Set(); let tickCount = 0; let onAllTicked = null;
+  const trows = (items, label) => { tickCount = items.length; ticks = new Set(); return `${label ? `<span class="tlabel">${label}</span>` : ''}${items.map(([id, name, note, auto]) => `<button class="trow" data-t="${id}"><span class="mark"></span><span class="name">${name}</span>${auto ? '<span class="auto">AUTO</span>' : ''}<span class="note">${note || ''}</span></button>`).join('')}`; };
+  const tick = (id, on = true) => {
+    const r = app.querySelector(`[data-t="${id}"]`); if (!r) return;
+    if (on) ticks.add(id); else ticks.delete(id);
+    r.querySelector('.mark').className = 'mark' + (on ? ' pass' : '');
+    if (ticks.size === tickCount) { ready(); if (onAllTicked) onAllTicked(); }
+    else { const p = app.querySelector('.b-pass'); if (p) { p.classList.remove('ready'); p.textContent = 'PASS'; } }
+  };
+  function render(html) {
+    onAllTicked = null;
+    app.innerHTML = html;
+    app.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => answer(b.dataset.a)));
+    app.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => tick(b.dataset.t, !ticks.has(b.dataset.t))));
+    app.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { if (!busy) { busy = true; send({ type: 'back', step }); } }));
+    app.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', askEnd));
+  }
+  // ✕ End: asks first; the hub keeps the answers for later
+  function askEnd() {
+    const m = h(`<div class="modal"><div class="modal-box"><b>END THE TEST?</b><span style="color:var(--text2)">The answers so far stay on the hub, so it can carry on later.</span><div class="pf"><button data-keep>KEEP GOING</button><button class="danger" data-yes>END</button></div></div></div>`);
+    document.body.appendChild(m);
+    m.querySelector('[data-keep]').addEventListener('click', () => m.remove());
+    m.querySelector('[data-yes]').addEventListener('click', () => { m.remove(); ended = true; send({ type: 'end', step }); stopAll(); app.innerHTML = `<div class="top"><div class="brandrow"><span class="brand">☑ PASS THE SPECS</span></div></div><div class="centre"><h1>TEST ENDED</h1><span class="sub">You can close Safari. The hub kept the answers: open the test again to carry on.</span></div>`; });
+  }
+  let ended = false;
+
+  // ---------- Screens ----------
+  function connected() {
+    const d = details || {};
+    const chips = (IOS ? ['WI-FI OR MOBILE DATA', d.ios ? `iOS ${d.ios}` : null] : ['WI-FI', 'BLUETOOTH', d.features && d.features.gps ? 'GPS' : null, d.features && d.features.nfc ? 'NFC' : null, 'CHARGING']).filter(Boolean).map((c) => `<span class="chip">✓ ${c}</span>`).join('');
+    render(`<div class="top"><div class="brandrow"><span class="brand">☑ PASS THE SPECS</span><button class="end" data-end>✕ End</button></div></div>
+      <div class="centre"><span class="mark pass" style="width:64px;height:64px"></span><h1>Connected</h1>
+      <span class="sub"><b style="color:var(--text)">${[d.name || 'This phone', d.storage].filter(Boolean).join(' · ')}</b><br>linked to the hub</span>${IOS ? '<span class="hint">It asks for the camera and microphone once: tap Allow.</span>' : `<div class="chips">${chips}</div>`}</div>
+      <div class="answer"><button class="start" data-go>START TEST ▶</button><span class="hint">Or press Start on the PC · ${STEPS.length} steps · about 4 minutes</span></div>`);
+    app.querySelector('[data-go]').addEventListener('click', (e) => { ctxNow(); unlockSpeech(); askMotion(); e.target.disabled = true; send({ type: 'start' }); });
+  }
+
+  const SCREENS = {
+    buttons() {
+      render(top() + head('Press each button', 'Volume up, volume down, then power. Each one ticks when it works.') +
+        `<div class="body"><div class="rows">${row('volup', 'Volume up')}${row('voldown', 'Volume down')}${row('power', 'Power / side key', 'press it last')}</div>
+        <span class="hint">Power turns the screen off? Just unlock it again.</span></div>` + bar({ note: 'All ticked? PASS' }));
+      const mark = () => { ['volup', 'voldown', 'power'].forEach((k) => keys.has(k) && setRow(k, 'pass', 'works')); if (['volup', 'voldown', 'power'].every((k) => keys.has(k))) autoPass('volume up, volume down, power'); };
+      mark();
+      onKey = mark;
+    },
+
+    display() {
+      const colours = ['#ff0000', '#00c000', '#0040ff', '#ffffff', '#000000', '#808080'];
+      let i = 0;
+      const colour = () => {
+        app.innerHTML = `<div class="full" style="background:${colours[i]}"></div><button class="float fbtn" data-back style="top:12px;left:12px">‹ Back</button><span class="float" style="top:12px;left:50%;transform:translateX(-50%)">${STEPS.indexOf(step) + 1} of ${STEPS.length} · colour ${i + 1} of 6</span><button class="float fbtn" data-a="skip" style="top:12px;right:12px">Skip ›</button><div class="float" style="left:50%;transform:translateX(-50%);bottom:132px;white-space:nowrap">Tap for the next colour</div>${bar({ over: true, note: 'Dots, lines or marks? FAIL' })}`;
+        app.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => answer(b.dataset.a)));
+        app.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { if (!busy) { busy = true; send({ type: 'back', step }); } }));
+        app.querySelector('.full').addEventListener('click', () => { i += 1; if (i < colours.length) colour(); else grid(); });
+      };
+      const grid = () => {
+        const cols = 7; const rows = 13; const total = cols * rows; const on = new Set();
+        app.innerHTML = `${top()}<div class="grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${'<div></div>'.repeat(total)}</div><div class="float" style="top:96px;right:12px" data-count>0/${total}</div>${bar({ over: true, note: 'Passes by itself when every square is red · one won’t go red? FAIL' })}`;
+        app.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { if (!busy) { busy = true; send({ type: 'back', step }); } }));
+        app.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', askEnd));
+        app.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => answer(b.dataset.a, `touch ${on.size}/${total}`)));
+        const g = app.querySelector('.grid');
+        const hit = (x, y) => {
+          const r = g.getBoundingClientRect();
+          if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+          const idx = Math.min(rows - 1, Math.floor(((y - r.top) / r.height) * rows)) * cols + Math.min(cols - 1, Math.floor(((x - r.left) / r.width) * cols));
+          if (on.has(idx)) return;
+          on.add(idx); g.children[idx].classList.add('on');
+          app.querySelector('[data-count]').textContent = `${on.size}/${total} SQUARES`;
+          if (on.size === total) { send({ type: 'live', step, data: { touch: total, total } }); answer('pass', `touch ${total}/${total}`); }
+        };
+        g.addEventListener('pointerdown', (e) => hit(e.clientX, e.clientY));
+        g.addEventListener('pointermove', (e) => hit(e.clientX, e.clientY));
+      };
+      colour();
+    },
+
+    async camera() {
+      render(`<div class="full" style="background:#000"><video autoplay playsinline muted></video></div><div class="lenses" data-lenses></div><div class="float" style="top:16px;right:16px">${String(STEPS.indexOf(step) + 1).padStart(2, '0')}/${STEPS.length}</div>${bar({ over: true, again: '↻ TAKE AGAIN', note: 'Every lens, then the flash · check the photos, then PASS or FAIL' })}`);
+      const video = app.querySelector('video');
+      let stream = null;
+      const stop = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
+      cleanup.push(stop);
+      const run = async () => {
+        stop();
+        const got = []; const shots = []; let flash = null;
+        try {
+          // Ask once so the cameras' names show up
+          const first = await navigator.mediaDevices.getUserMedia({ video: true });
+          first.getTracks().forEach((t) => t.stop());
+        } catch (e) { app.querySelector('[data-lenses]').innerHTML = '<span class="lens">Camera blocked: allow it in the browser</span>'; return; }
+        const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && !/dual|triple|desk view/i.test(d.label));
+        const backs = cams.filter((c) => /back|rear|environment/i.test(c.label)).sort((a, b) => (/ultra|tele/i.test(a.label) ? 1 : 0) - (/ultra|tele/i.test(b.label) ? 1 : 0));
+        const fronts = cams.filter((c) => /front|user/i.test(c.label));
+        const order = [...backs, ...fronts, ...cams.filter((c) => !backs.includes(c) && !fronts.includes(c))];
+        const others = order.filter((c) => !backs.includes(c) && !fronts.includes(c));
+        const names = order.map((c) => (fronts.includes(c) ? (fronts.length > 1 ? `FRONT ${fronts.indexOf(c) + 1}` : 'FRONT') : /ultra ?wide/i.test(c.label) ? 'ULTRA WIDE' : /tele/i.test(c.label) ? 'ZOOM' : backs.indexOf(c) === 0 ? 'MAIN' : backs.includes(c) ? `BACK ${backs.indexOf(c) + 1}` : `CAMERA ${others.indexOf(c) + 1}`));
+        const chips = () => { app.querySelector('[data-lenses]').innerHTML = names.map((n, i) => `<span class="lens ${i < got.length ? 'done' : i === got.length ? 'now' : ''}">${i < got.length ? '✓ ' : ''}${n}</span>`).join('') + `<span class="lens ${got.length > order.length ? 'done' : got.length === order.length ? 'now' : ''}">FLASH</span>`; };
+        chips();
+        for (let i = 0; i < order.length; i++) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: order[i].deviceId }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+            video.srcObject = stream;
+            await new Promise((r) => setTimeout(r, 1600)); // let it focus and settle the exposure
+            const c = document.createElement('canvas');
+            const w = Math.min(1280, video.videoWidth || 1280);
+            c.width = w; c.height = Math.round(w * ((video.videoHeight || 960) / (video.videoWidth || 1280)));
+            c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+            const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let sum = 0; for (let k = 0; k < px.length; k += 400) sum += px[k] + px[k + 1] + px[k + 2];
+            const bright = sum / (px.length / 400) / 3;
+            const dataUrl = c.toDataURL('image/jpeg', 0.75);
+            send({ type: 'photo', lens: names[i], dataUrl, dark: bright < 12 });
+            shots.push({ lens: names[i], dataUrl, dark: bright < 12 });
+            // The flash, on the main back camera. iPhone Safari can't switch the torch on from a
+            // web page, so there it's a quick check by hand instead of a silent fail.
+            if (i === 0 && backs.length) {
+              const track = stream.getVideoTracks()[0];
+              const caps = track.getCapabilities ? track.getCapabilities() : {};
+              if (caps && caps.torch) {
+                try { await track.applyConstraints({ advanced: [{ torch: true }] }); await new Promise((r) => setTimeout(r, 900)); await track.applyConstraints({ advanced: [{ torch: false }] }); flash = true; } catch (e) { flash = false; }
+              }
+              send({ type: 'live', step, data: { flash } });
+            }
+          } catch (e) { send({ type: 'live', step, data: { lensError: names[i] } }); }
+          stop();
+          got.push(names[i]);
+          chips();
+        }
+        got.push('FLASH');
+        chips();
+        stop();
+        review(shots, flash);
+      };
+      // All taken: the photos side by side so the quality is easy to judge. Tap one to see it full size.
+      const review = (shots, flash) => {
+        const flashText = flash === true ? 'Flash worked by itself' : IOS ? 'Flash: swipe down Control Centre, tap the torch' : 'Flash: check by hand (torch in quick settings)';
+        render(top() + head('Check the photos', 'Every lens took one. Tap a photo to see it full size: look for blur, spots, cracks or a dark lens.') +
+          `<div class="body"><div class="shots">${shots.map((p, i) => `<button class="shot${p.dark ? ' dark' : ''}" data-shot="${i}"><img src="${p.dataUrl}" alt="${p.lens} photo"><span>${p.lens}${p.dark ? ' · DARK' : ''}</span></button>`).join('')}</div>
+          <div class="rows flash-row">${row('flash', 'Flash', flashText.replace(/^Flash(: )?/, ''), flash === true ? 'pass' : flash === false ? 'fail' : 'now')}</div></div>` +
+          bar({ again: '↻ TAKE AGAIN', note: 'Photos clear? PASS · blurry, dark or marked? FAIL' }));
+        app.querySelectorAll('[data-shot]').forEach((b) => b.addEventListener('click', () => {
+          const p = shots[+b.dataset.shot];
+          const big = h(`<div class="big-shot"><b>${p.lens} · tap to close</b><img src="${p.dataUrl}" alt="${p.lens} photo"></div>`);
+          big.addEventListener('click', () => big.remove()); document.body.appendChild(big);
+        }));
+        app.querySelector('[data-again]').addEventListener('click', () => SCREENS.camera());
+        if (shots.length && shots.every((p) => !p.dark)) ready();
+      };
+      app.querySelector('[data-again]').addEventListener('click', run);
+      later(run, 1000);
+    },
+
+    vibration() {
+      render(top() + head('Did it buzz?', 'Put the phone flat on the table: it buzzes three times and feels for it itself.') + `<div class="body"><div class="big-icon"><svg width="160" height="160" viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v18H8z"/><path d="M4 8v8M20 8v8" stroke="#f59e0b"/><path d="M1.5 10.5v3M22.5 10.5v3" stroke="#f59e0b"/></svg></div></div>` + bar({ again: '↻ BUZZ AGAIN', note: 'Felt it? PASS · nothing? FAIL' }));
+      // Buzz, and feel for it with the motion sensor: a clear shake while it buzzes = PASS by itself
+      const buzz = () => {
+        if (!navigator.vibrate) return;
+        const quiet = []; const during = []; let phase = 'quiet';
+        const feel = (e) => { const a = e.acceleration || e.accelerationIncludingGravity; if (!a) return; const v = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0); (phase === 'quiet' ? quiet : during).push(v); };
+        window.addEventListener('devicemotion', feel);
+        cleanup.push(() => window.removeEventListener('devicemotion', feel));
+        later(() => { phase = 'buzz'; navigator.vibrate([400, 250, 400, 250, 400]); }, 500);
+        later(() => {
+          window.removeEventListener('devicemotion', feel);
+          const spread = (xs) => { if (xs.length < 5) return 0; const m = xs.reduce((p, q) => p + q, 0) / xs.length; return Math.sqrt(xs.reduce((p, q) => p + (q - m) * (q - m), 0) / xs.length); };
+          if (during.length > 5 && spread(during) > Math.max(0.08, spread(quiet) * 3)) autoPass('buzz felt by the motion sensor');
+        }, 2400);
+      };
+      app.querySelector('[data-again]').addEventListener('click', buzz);
+      later(buzz, 1000);
+    },
+
+    light() {
+      render(top() + head('Cover the top', 'Put your hand over the top of the screen, then take it away.') + `<div class="body"><div class="rows">${row('light', 'Light sensor', 'reading…', 'now')}</div><span class="hint">The PC reads the light level while you do it.</span></div>` + bar({ note: 'Light level changed? PASS' }));
+    },
+
+    speakers() {
+      render(top() + head('Listen', IPAD ? 'Plays through the speakers by itself. Listen for crackle or a dead side.' : 'Plays through the bottom speaker by itself. The earpiece is checked in the call step.') + `<div class="body"><div class="big-icon"><svg width="160" height="128" viewBox="0 0 24 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l5-4v14l-5-4H3z" fill="#f4f4f5" stroke="#f4f4f5"/><path d="M15 7a4 4 0 010 6M18 4a8 8 0 010 12" stroke="#22c55e"/></svg></div><div class="rows">${row('spk', IPAD ? 'Speakers' : 'Bottom speaker', 'playing in a moment', 'now')}</div></div>` + bar({ again: '↻ PLAY AGAIN', note: 'Clear, no crackle? PASS' }));
+      const again = app.querySelector('[data-again]');
+      let busy = false;
+      const run = async () => {
+        if (busy) return; // one at a time: extra taps while it plays do nothing
+        busy = true; again.disabled = true;
+        try {
+          const c = ctxNow();
+          if (c && c.state !== 'running') { try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 800))]); } catch (e) { /* tap below */ } }
+          if (!c || c.state !== 'running') { setRow('spk', 'now', 'tap ↻ PLAY AGAIN to start the sound'); return; }
+          setRow('spk', 'now', 'playing…');
+          if (IOS) {
+            // iPhone / iPad: Safari turns the speaker down while the mic is open, which made the sound
+            // late and quiet. So it just plays, loud and straight away, and the tester listens.
+            soundOut();
+            await chime(c);
+            setRow('spk', 'pass', 'played: clear, no crackle? PASS');
+            send({ type: 'live', step, data: { played: true } });
+          } else {
+            const heard = await toneAndListen([1000, 1600], 900);
+            setRow('spk', heard ? 'pass' : 'now', heard ? 'heard by the mic' : 'didn’t hear it: listen yourself');
+            send({ type: 'live', step, data: { heard } });
+            if (heard) autoPass('heard by the mic');
+          }
+        } finally { busy = false; again.disabled = false; }
+      };
+      again.addEventListener('click', run);
+      later(run, 600);
+    },
+
+    mic() {
+      render(top() + head('Listen', 'It says “Microphone test, one, two, three”, records it, then plays it back.') + `<div class="body"><div class="meter" data-meter>${'<span style="height:8px"></span>'.repeat(16)}</div><div class="rows">${row('rec', 'Recording', 'in a moment', 'now')}</div></div>` + bar({ again: '↻ SAY IT AGAIN', note: 'Playback clear? PASS' }));
+      let busy = false;
+      const run = async () => {
+        if (busy) return;
+        busy = true; const again = app.querySelector('[data-again]'); if (again) again.disabled = true;
+        try { await record(); } finally { busy = false; if (again) again.disabled = false; }
+      };
+      const record = async () => {
+        let stream; soundAuto();
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); } catch (e) { setRow('rec', 'fail', 'microphone blocked'); return; }
+        cleanup.push(() => stream.getTracks().forEach((t) => t.stop()));
+        const ctx = ctxNow(); if (!ctx) { setRow('rec', 'fail', 'no sound on this browser'); return; }
+        const an = ctx.createAnalyser(); an.fftSize = 512; const srcNode = ctx.createMediaStreamSource(stream); srcNode.connect(an); cleanup.push(() => srcNode.disconnect());
+        const bars = [...app.querySelectorAll('[data-meter] span')];
+        const buf = new Uint8Array(an.fftSize); let peak = 0;
+        const tick = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); peak = Math.max(peak, m); bars.forEach((b, i) => { b.style.height = Math.max(8, Math.round(m * (0.4 + ((i * 7) % 10) / 12))) + 'px'; }); raf = requestAnimationFrame(tick); };
+        let raf = requestAnimationFrame(tick); cleanup.push(() => cancelAnimationFrame(raf));
+        const rec = new MediaRecorder(stream); const parts = [];
+        rec.ondataavailable = (e) => parts.push(e.data);
+        setRow('rec', 'now', 'saying the test phrase…');
+        rec.start();
+        await say('Microphone test. One, two, three.');
+        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => { rec.onstop = r; rec.stop(); });
+        cancelAnimationFrame(raf);
+        stream.getTracks().forEach((t) => t.stop());
+        const ok = peak > 6;
+        setRow('rec', ok ? 'pass' : 'fail', ok ? 'playing it back' : 'nothing picked up');
+        send({ type: 'live', step, data: { level: peak } });
+        const blob = new Blob(parts, { type: rec.mimeType });
+        let len = 3;
+        soundOut(); // mic closed: back to the full-volume speaker
+        try {
+          const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); len = buf.duration;
+          // Bring a quiet recording up to a clear level (up to 12x), with a limiter so loud ones don't crackle
+          let top = 0; for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 4) top = Math.max(top, Math.abs(d[i])); }
+          const g = ctx.createGain(); g.gain.value = top > 0 ? Math.min(12, 0.9 / top) : 1;
+          const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.ratio.value = 20;
+          const out = ctx.createBufferSource(); out.buffer = buf; out.connect(g).connect(lim).connect(ctx.destination); out.start();
+        } catch (e) { const a = new Audio(URL.createObjectURL(blob)); a.volume = 1; a.play().catch(() => {}); }
+        if (ok) later(() => autoPass('heard the test phrase'), Math.round(len * 1000) + 300); // after the playback, so it can be heard
+      };
+      app.querySelector('[data-again]').addEventListener('click', run);
+      later(run, 1000);
+    },
+
+    frequency() {
+      const tones = [['LOW', 100], ['MEDIUM', 1000], ['HIGH', 8000], ['SUPER HIGH', 15000]];
+      // Tones already heard stay green, even if the screen is drawn again; PLAY AGAIN only replays the missed ones
+      const got = freqHeard;
+      render(top() + head('Frequency', 'Four tones play by themselves, low to very high. The phone listens for each one.') + `<div class="body">${tones.map(([n, f]) => `<div class="tone${got[f] ? ' pass' : ''}" data-tone="${f}"><span class="mark${got[f] ? ' pass' : ''}"></span><span><b>${n}</b><small>${f >= 1000 ? f / 1000 + ' kHz' : f + ' Hz'}${got[f] ? ' · heard' : ''}</small></span><span class="bar"><div></div></span></div>`).join('')}</div>` + bar({ again: '↻ PLAY TONES AGAIN', note: 'All heard? PASS · keep the room quiet' }));
+      const again = app.querySelector('[data-again]');
+      const sm = (f, txt) => { const el = app.querySelector(`[data-tone="${f}"] small`); if (el) el.textContent = (f >= 1000 ? f / 1000 + ' kHz' : f + ' Hz') + (txt ? ' · ' + txt : ''); };
+      let busy = false;
+      const run = async () => {
+        if (busy) return;
+        const c = ctxNow();
+        if (c && c.state !== 'running') { try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 800))]); } catch (e) { /* tap below */ } }
+        if (!c || c.state !== 'running') { const hint = app.querySelector('.answer .hint'); if (hint) hint.textContent = 'Tap ↻ PLAY TONES AGAIN to start the sound'; return; }
+        busy = true; again.disabled = true;
+        try {
+          let todo = tones.map(([, f]) => f).filter((f) => !got[f]);
+          if (!todo.length) { tones.forEach(([, f]) => { delete got[f]; }); SCREENS.frequency(); return; } // all heard + tapped again: start over
+          await toneAndListen(todo, 1100, (f, phase, ok, part) => {
+            const el = app.querySelector(`[data-tone="${f}"]`); if (!el) return;
+            const fill = el.querySelector('.bar div');
+            if (phase === 'start') { el.classList.add('playing'); el.querySelector('.mark').className = 'mark now'; sm(f, 'playing…'); fill.style.width = '0%'; }
+            else if (phase === 'tick') fill.style.width = Math.round(part * 100) + '%';
+            else {
+              el.classList.remove('playing');
+              if (ok) { got[f] = true; el.classList.add('pass'); el.querySelector('.mark').className = 'mark pass'; sm(f, 'heard'); fill.style.width = ''; }
+              else { el.querySelector('.mark').className = 'mark miss'; sm(f, 'not heard'); fill.style.width = '0%'; }
+            }
+          });
+        } finally { busy = false; if (again.isConnected) again.disabled = false; }
+        const n = tones.filter(([, f]) => got[f]).length;
+        send({ type: 'live', step, data: { heard: n, of: tones.length } });
+        if (n === tones.length) autoPass(`all ${tones.length} tones heard`); else if (n >= 3) ready();
+      };
+      again.addEventListener('click', run);
+      later(run, 1000);
+    },
+
+    movement() {
+      if (!motionOk) {
+        render(top() + head('Roll the ball', 'The iPhone asks before a web page can use its motion sensors.') + `<div class="body"></div>` + bar({ start: 'ALLOW MOTION', note: 'Tap Allow when it asks' }));
+        app.querySelector('[data-start]').addEventListener('click', () => askMotion().then(() => { if (step === 'movement') SCREENS.movement(); }));
+        return;
+      }
+      render(top() + head('Roll the ball', 'Tilt the phone to roll the ball into each corner. Then turn round once.') + `<div class="body"><div class="pad"><i style="left:36px;top:36px" data-c="0"></i><i style="right:36px;top:36px" data-c="1"></i><i style="left:36px;bottom:36px" data-c="2"></i><i style="right:36px;bottom:36px" data-c="3"></i><span class="ball"></span></div><div class="rows">${row('tilt', 'Tilt (accelerometer)', '0 of 4 corners', 'now')}${row('gyro', 'Turn (gyroscope)')}${row('compass', 'Compass', 'turn round once')}</div></div>` + bar({ note: 'All ticked? PASS' }));
+      const corners = new Set(); let gyro = false; let start = null; let swept = 0; let last = null;
+      const ball = app.querySelector('.ball');
+      let moved = false;
+      const check = () => { if (!moved && corners.size === 4 && gyro && swept > 300) { moved = true; send({ type: 'live', step, data: { tilt: 4, gyro, compass: true } }); autoPass('tilt, gyroscope and compass'); } };
+      const motion = (e) => {
+        const a = e.accelerationIncludingGravity; if (!a) return;
+        const x = Math.max(-1, Math.min(1, -(a.x || 0) / 6)); const y = Math.max(-1, Math.min(1, (a.y || 0) / 6));
+        ball.style.left = (102 + x * 84) + 'px'; ball.style.top = (102 + y * 84) + 'px';
+        const c = x < -0.6 && y < -0.6 ? 0 : x > 0.6 && y < -0.6 ? 1 : x < -0.6 && y > 0.6 ? 2 : x > 0.6 && y > 0.6 ? 3 : -1;
+        if (c >= 0 && !corners.has(c)) { corners.add(c); app.querySelector(`[data-c="${c}"]`).classList.add('done'); setRow('tilt', corners.size === 4 ? 'pass' : 'now', `${corners.size} of 4 corners`); check(); }
+        const r = e.rotationRate; if (!gyro && r && (Math.abs(r.alpha || 0) + Math.abs(r.beta || 0) + Math.abs(r.gamma || 0)) > 90) { gyro = true; setRow('gyro', 'pass', 'works'); check(); }
+      };
+      const orient = (e) => { if (e.alpha == null) return; if (start == null) start = e.alpha; if (last != null) { let d = e.alpha - last; if (d > 180) d -= 360; if (d < -180) d += 360; swept += Math.abs(d); } last = e.alpha; if (swept > 300) { setRow('compass', 'pass', 'works'); check(); } else setRow('compass', '', `${Math.round(swept)}° of 360°`); };
+      // iPhones give the compass in webkitCompassHeading on the ordinary orientation event
+      const orientIos = (e) => orient({ alpha: e.webkitCompassHeading != null ? e.webkitCompassHeading : e.alpha });
+      const oName = IOS ? 'deviceorientation' : 'deviceorientationabsolute';
+      const oFn = IOS ? orientIos : orient;
+      window.addEventListener('devicemotion', motion); window.addEventListener(oName, oFn);
+      cleanup.push(() => { window.removeEventListener('devicemotion', motion); window.removeEventListener(oName, oFn); });
+    },
+
+    call() {
+      const d = details || {};
+      render(top() + head('Make a call', 'Tap CALL 123, listen through the earpiece, then hang up. While it rings, cover the top of the screen: it should go black.') + `<div class="body"><div class="rows">${row('sim', 'SIM', d.sim || 'none found', d.sim ? 'pass' : '')}${row('conn', 'Call connects', '', '')}${row('prox', 'Proximity', 'cover the top while it rings', '')}</div></div>` + bar({ start: '📞 CALL 123', note: 'Heard it clearly? PASS · no SIM? SKIP' }));
+      app.querySelector('[data-start]').addEventListener('click', () => send({ type: 'call' }));
+    },
+
+    unlock() {
+      const f = (details && details.features) || {};
+      render(top() + head('Finger + face', 'Add a fingerprint when the phone asks and unlock with it. Then face unlock, if it has it.') + `<div class="body"><div class="rows">${row('fp', 'Fingerprint sensor', f.fingerprint ? 'found' : 'none on this phone', f.fingerprint ? 'pass' : '')}${row('face', 'Face unlock', f.face ? 'found' : 'none on this phone', f.face ? 'pass' : '')}</div><span class="hint">The factory reset at the end removes anything added here.</span></div>` + bar({ start: 'OPEN FINGERPRINT SETUP', note: 'Unlocked with it? PASS' }));
+      app.querySelector('[data-start]').addEventListener('click', () => send({ type: 'fingerprint' }));
+    }
+  };
+
+  // iPhone: a web page can't see the buttons, the light sensor or Face ID, so the tester checks
+  // these by eye (still PASS / FAIL on the phone or the PC)
+  if (IOS) {
+    Object.assign(SCREENS, {
+      buttons() {
+        render(top() + head('Press each button', 'Watch the screen as you press each one.') +
+          `<div class="body">${trows(IPAD
+            ? [['volup', 'Volume up', 'bar goes up'], ['voldown', 'Volume down', 'bar goes down'], ['side', 'Top button', 'screen off + on', true], ...(IPAD_HOME === false ? [] : [['home', IPAD_HOME ? 'Home button' : 'Home button (if it has one)', 'goes to the Home Screen']])]
+            : [['volup', 'Volume up', 'bar goes up'], ['voldown', 'Volume down', 'bar goes down'], ['side', 'Side button', 'screen off + on', true], ['ring', 'Ring switch / Action', 'it buzzes']], 'Tap the ones Safari can’t see')}</div>` + bar({ note: 'All ticked? PASS lights up · one doesn’t work? FAIL' }));
+        // The side button turns the screen off: the page notices it going away and coming back
+        let away = 0;
+        const vis = () => { if (document.hidden) away = Date.now(); else if (away && Date.now() - away < 60000) tick('side'); };
+        document.addEventListener('visibilitychange', vis);
+        cleanup.push(() => document.removeEventListener('visibilitychange', vis));
+      },
+      vibration() {
+        render(top() + head('Did it buzz?', 'Flip the ring / silent switch, or press and hold the Action button. It buzzes each time.') + `<div class="body"><div class="big-icon"><svg width="160" height="160" viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v18H8z"/><path d="M4 8v8M20 8v8" stroke="#f59e0b"/><path d="M1.5 10.5v3M22.5 10.5v3" stroke="#f59e0b"/></svg></div></div>` + bar({ note: 'Felt it? PASS · nothing? FAIL' }));
+      },
+      light() {
+        // A bright white panel makes the dimming easy to see (it's slow and gentle on an iPhone)
+        render(top() + head('Light sensor', 'Hold your hand over the top of the screen for about 5 seconds: the white panel slowly dims. Take it away: it brightens again.') + `<div class="body"><div style="height:120px;border-radius:8px;background:#fff;margin-bottom:16px"></div>${trows([['dim', 'Dims under your hand'], ['back', 'Brightens after']], 'Tap each one as it works')}<span class="hint" style="text-align:left">Nothing happens? Check Auto-Brightness is on: Settings › Accessibility › Display &amp; Text Size, at the bottom. ${IPAD ? '' : 'Proximity is checked in the call.'}</span></div>` + bar({ note: 'Dimmed and came back? PASS' }));
+      },
+      call() {
+        render(top() + head('Call + proximity', 'Tap CALL 123 and hold the iPhone to your ear: listen through the earpiece, and the screen should go black against your ear. Take it away: it lights up again. Hang up and come back to Safari.') + `<div class="body"><a class="start" href="tel:123" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:40px;font-size:16px;margin-bottom:8px">CALL 123</a>${trows([['made', 'Call made', 'left and came back', true], ['ear', 'Clear through the earpiece'], ['prox', 'Proximity: screen black at your ear, back on away from it']], 'Tap each one after the call')}<span class="hint" style="text-align:left">This is the only way to test proximity on an iPhone: Safari can’t read the sensor. It only works during a call.</span></div>` + bar({ note: 'Heard it clearly? PASS · no SIM? Skip' }));
+        let away = 0;
+        const vis = () => { if (document.hidden) away = Date.now(); else if (away && Date.now() - away > 3000) tick('made'); };
+        document.addEventListener('visibilitychange', vis);
+        cleanup.push(() => document.removeEventListener('visibilitychange', vis));
+      },
+      unlock() {
+        const d = details || {};
+        const touch = /SE|8|7|6s/.test(d.name || '');
+        const what = touch ? 'Touch ID' : 'Face ID';
+        render(top() + head(what, `Settings › ${what} &amp; Passcode › set it up, lock the phone, unlock with ${touch ? 'your finger' : 'your face'}, then come back here.`) + `<div class="body">${trows([['ok', 'Set up and unlocks with it', 'back from Settings']], 'Tap when it works')}<span class="hint" style="text-align:left">Won’t set up (“${what} is not available”)? That’s a faulty sensor: FAIL.</span></div>` + bar({ note: 'Tap the tick and it moves on' }));
+        onAllTicked = () => later(() => answer('pass', `${what} set up and unlocked`), 600);
+      }
+    });
+  }
+
+  function summary() {
+    const fails = STEPS.filter((st) => answers[st] === 'fail');
+    // Steps answered on the hub instead of here aren't known to this page: they say so
+    const unknown = STEPS.filter((st) => !answers[st]);
+    const stamp = fails.length ? `<div class="stamp" style="border-color:var(--red);color:var(--red)">FAILED</div>` : unknown.length ? `<div class="stamp" style="border-color:var(--text);color:var(--text)">DONE</div>` : `<div class="stamp">PASSED</div>`;
+    const line = fails.length ? `${fails.length} thing${fails.length > 1 ? 's' : ''} failed.` : unknown.length ? 'All steps done. Some were answered on the hub.' : 'Everything passed.';
+    const label = (a) => (a === 'pass' ? ['PASS', 'var(--green-t)'] : a === 'fail' ? ['FAIL', 'var(--red)'] : a === 'skip' ? ['SKIPPED', 'var(--muted)'] : ['ON THE HUB', 'var(--muted)']);
+    const list = STEPS.map((st) => { const a = answers[st]; const [t, c] = label(a); return `<div><span class="mark ${a === 'pass' ? 'pass' : a === 'fail' ? 'fail' : ''}"></span><span>${NAMES[st]}</span><span style="color:${c}">${t}</span></div>`; }).join('');
+    return `<div class="centre" style="flex:0 0 auto;padding-bottom:8px">${stamp}<span class="sub"><b style="color:var(--text)">${line}</b><br>Now go back to the hub PC: the full result is there to grade it and save the report.</span></div><div class="body"><span class="eyebrow">This phone’s answers</span><div class="sum">${list}</div>`;
+  }
+  function done() {
+    if (IOS) {
+      render(`<div class="top"><div class="top-row"><span class="brand">☑ PASS THE SPECS</span></div></div>
+        ${summary()}</div>
+        <div class="body"><span class="eyebrow" style="color:var(--amber)">Before it’s sold</span><div class="rows">
+        ${trows([['find', 'Find My off', (details && details.findMy === false) ? 'checked over USB' : 'Settings › your name'], ['acc', 'Signed out of Apple Account', 'Settings › your name'], ['mdm', 'No company profile', 'VPN &amp; Device Mgmt'], ['reset', 'Erase All Content and Settings', 'last']], 'Tap each one when done')}</div></div>
+        <div class="answer"><span class="hint">You can close Safari now.</span></div>`);
+      app.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => tick(b.dataset.t, !ticks.has(b.dataset.t))));
+      if (details && details.findMy === false) tick('find');
+      return;
+    }
+    render(`<div class="top"><div class="top-row"><span class="brand">☑ PASS THE SPECS</span></div></div>
+      ${summary()}</div>
+      <div class="body"><span class="eyebrow" style="color:var(--amber)">Before it’s sold</span><div class="rows">
+      ${row('acc', 'Customer’s account signed out', 'the PC checks')}${row('find', 'Google lock (FRP) off', 'the PC checks')}${row('dev', 'USB debugging off', 'button below')}${row('reset', 'Factory reset', 'last, after the label')}</div></div>
+      <div class="answer"><button class="start" data-dev>TURN OFF USB DEBUGGING</button><span class="hint">Do this last: the PC loses the phone straight after</span></div>`);
+    app.querySelector('[data-dev]').addEventListener('click', () => send({ type: 'devOff' }));
+  }
+
+  // Says a phrase out loud (the phone's own voice). Falls back to a short tune if speech isn't available.
+  function say(text) {
+    return new Promise((resolve) => {
+      const fallback = () => { const c = ctxNow(); if (!c) return setTimeout(resolve, 2500); [523, 659, 784, 1047].forEach((f, i) => { const o = c.createOscillator(); const g = c.createGain(); g.gain.value = 0.4; o.frequency.value = f; o.connect(g).connect(c.destination); o.start(c.currentTime + i * 0.35); o.stop(c.currentTime + i * 0.35 + 0.3); }); setTimeout(resolve, 1600); };
+      if (!window.speechSynthesis) return fallback();
+      const u = new SpeechSynthesisUtterance(text);
+      let ended = false;
+      const done = () => { if (!ended) { ended = true; resolve(); } };
+      u.onend = done; u.onerror = () => { if (!ended) { ended = true; fallback(); } };
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      setTimeout(done, 6000);
+    });
+  }
+  // iPhones only allow speech that was started by a tap once: the START tap does that
+  const unlockSpeech = () => { try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) { /* fine */ } };
+
+  // ---------- Sound in, sound out (speakers + frequency) ----------
+  // Safari 17+: tell iOS this is plain playback, so it uses the loud speaker, not the quieter call mode
+  function soundOut() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older iOS */ } }
+  // ...and back to normal before anything records, or Safari won't open the mic
+  function soundAuto() { try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* older iOS */ } }
+  // A clear, pleasant test sound: three rising notes, then a low-to-high sweep (shows a rattle or dead range)
+  function chime(c) {
+    return new Promise((done) => {
+      const t = c.currentTime + 0.05; const out = c.createGain(); out.gain.value = 0.9; out.connect(c.destination);
+      [523, 659, 784].forEach((f, i) => {
+        const o = c.createOscillator(); const g = c.createGain(); o.type = 'triangle'; o.frequency.value = f;
+        const s0 = t + i * 0.35; g.gain.setValueAtTime(0, s0); g.gain.linearRampToValueAtTime(1, s0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, s0 + 0.5);
+        o.connect(g).connect(out); o.start(s0); o.stop(s0 + 0.55);
+      });
+      const o = c.createOscillator(); const g = c.createGain(); const s1 = t + 1.2;
+      o.frequency.setValueAtTime(150, s1); o.frequency.exponentialRampToValueAtTime(6000, s1 + 2.2);
+      g.gain.setValueAtTime(0, s1); g.gain.linearRampToValueAtTime(0.6, s1 + 0.1); g.gain.setValueAtTime(0.6, s1 + 2.0); g.gain.linearRampToValueAtTime(0, s1 + 2.2);
+      o.connect(g).connect(out); o.start(s1); o.stop(s1 + 2.25);
+      setTimeout(done, 3600);
+    });
+  }
+
+  // Plays each tone in turn and listens for it with one microphone (opened once: opening it again
+  // for every tone made iPhones switch the sound over each time). onTone(f, 'start' | 'tick' | 'end', heard, part)
+  async function toneAndListen(freqs, ms, onTone = () => {}) {
+    let stream; soundAuto();
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { return false; }
+    const ctx = ctxNow();
+    if (!ctx) { stream.getTracks().forEach((t) => t.stop()); return false; }
+    const an = ctx.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0;
+    const srcNode = ctx.createMediaStreamSource(stream); srcNode.connect(an);
+    const data = new Float32Array(an.frequencyBinCount);
+    const bin = (f) => Math.round(f / (ctx.sampleRate / an.fftSize));
+    const level = (f) => { an.getFloatFrequencyData(data); let m = -200; for (let b = bin(f) - 2; b <= bin(f) + 2; b++) m = Math.max(m, data[b] || -200); return m; };
+    await new Promise((r) => setTimeout(r, 300));
+    let heard = 0;
+    for (let i = 0; i < freqs.length; i++) {
+      const base = level(freqs[i]);
+      onTone(freqs[i], 'start');
+      const osc = ctx.createOscillator(); const g = ctx.createGain(); g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.03);
+      osc.frequency.value = freqs[i]; osc.connect(g).connect(ctx.destination); osc.start();
+      let best = -200; const t0 = performance.now();
+      while (performance.now() - t0 < ms) { await new Promise((r) => setTimeout(r, 60)); best = Math.max(best, level(freqs[i])); onTone(freqs[i], 'tick', false, Math.min(1, (performance.now() - t0) / ms)); }
+      g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.03); osc.stop(ctx.currentTime + 0.05);
+      const ok = best - base > 18;
+      if (ok) heard += 1;
+      onTone(freqs[i], 'end', ok);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    srcNode.disconnect();
+    stream.getTracks().forEach((t) => t.stop());
+    return heard === freqs.length;
+  }
+
+  // ---------- Talking to the PC ----------
+  let onKey = () => {};
+  function show(s) {
+    stopAll();
+    busy = false;
+    onKey = () => {};
+    step = s;
+    if (!s) connected();
+    else if (s === 'done') done();
+    else if (SCREENS[s]) SCREENS[s]();
+    window.scrollTo(0, 0);
+  }
+  let heard = false;
+  // The hub went quiet: say so, keep the answers, carry on when it's back
+  let askAgain = false; // the hub didn't know this phone (yet): ask again shortly
+  function lost() {
+    if (ended) return;
+    stopAll();
+    app.innerHTML = `<div class="top"><div class="brandrow"><span class="brand">☑ PASS THE SPECS</span><button class="end" data-end>✕ End</button></div></div><div class="wait-screen"><span class="mark" style="width:48px;height:48px;border-color:var(--amber)"></span><b>Lost the hub</b><span>Reconnecting… ${REMOTE ? 'check this phone has internet.' : 'keep the cable plugged in.'} Your answers are safe.</span></div>`;
+    app.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', askEnd));
+    heard = false;
+  }
+  function onHub(m) {
+    if (m.type === 'hello') { heard = true; details = m.details; shapeSteps(); show(m.step || null); }
+    else if (m.type === 'unknown') { app.innerHTML = '<div class="wait-screen"><span class="spin"></span><b>Looking for the hub…</b><span>Keep the cable plugged in.</span></div>'; askAgain = true; }
+    else if (m.type === 'goto') { if (m.step !== step || busy) show(m.step); }
+    else if (m.type === 'key') { keys.add(m.key); onKey(); }
+    else if (m.type === 'details') { details = m.details; }
+    else if (m.type === 'prox' && step === 'call') { if (m.near) setRow('prox', 'pass', 'went black when covered'); }
+    else if (m.type === 'lux' && step === 'light') { setRow('light', m.changed ? 'pass' : 'now', m.lux == null ? 'no reading: does the screen dim under your hand?' : `${m.lux} lux · ${m.changed ? 'covered + uncovered ✓' : m.dipped ? 'covered ✓ · now take your hand away' : 'cover the top'}`); if (m.changed) autoPass(`light level changed (${m.lux} lux)`); }
+    else if (m.type === 'callState' && step === 'call') { setRow('conn', m.state === 'connected' ? 'pass' : m.state === 'ringing' ? 'now' : '', m.state === 'connected' ? 'connected' : m.state === 'ringing' ? 'ringing…' : ''); if (m.state === 'connected') ready(); }
+    else if (m.type === 'fp' && step === 'unlock') { if (m.count > 0) { setRow('fp', 'pass', `${m.count} finger added`); autoPass('fingerprint added'); } }
+  }
+  if (!REMOTE) {
+    // Keeps trying for as long as the page is open: the hub re-makes the cable link after a blip
+    let ev = null;
+    const connect = () => {
+      if (ev) try { ev.close(); } catch (err) { /* closed */ }
+      ev = new EventSource(`/phone/events?s=${encodeURIComponent(S)}`);
+      ev.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } onHub(m); };
+      ev.onerror = () => { if (heard) lost(); else if (!step) app.innerHTML = '<div class="wait-screen"><span class="spin"></span><b>Looking for the hub…</b><span>Keep the cable plugged in.</span></div>'; };
+    };
+    connect();
+    setInterval(() => { if (!ended && (askAgain || !ev || ev.readyState === 2 || (!heard && ev.readyState !== 1))) { askAgain = false; connect(); } }, 4000);
+  } else if (/Android/i.test(navigator.userAgent)) {
+    // The QR code is for iPhones and iPads. An Android phone is tested over the cable, which
+    // also reads its IMEI, locks and sensors; linked by QR it would only half work.
+    app.innerHTML = '<div class="wait-screen"><span class="mark" style="width:48px;height:48px;border-color:var(--amber)"></span><b>Use the cable</b><span>This QR code is for iPhones and iPads. Android phones test over USB: plug this phone into the Hub PC with a USB cable and its test opens by itself.</span></div>';
+  } else {
+    // iPhone: listen on the relay, say hello until the hub answers, then keep in touch
+    app.innerHTML = '<div class="wait-screen">Connecting to the hub…</div>';
+    relaySetup().then(() => {
+      const mine = { ...guessIphone(), platform: 'ios' };
+      const hello = () => relayPost({ t: 'phone-hello', id: S, details: mine }, false);
+      const ev = new EventSource(`${RELAY}/${relayTopic}/sse?since=${Math.floor(Date.now() / 1000) - 5}`);
+      ev.onopen = () => hello();
+      ev.onmessage = async (e) => {
+        let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        if (m.event && m.event !== 'message') return;
+        const msg = await unseal(m.message);
+        if (!msg || msg.t !== 'phone' || msg.id !== S) return;
+        onHub(msg.msg || {});
+      };
+      ev.onerror = () => { if (heard) lost(); else if (!step) app.innerHTML = '<div class="wait-screen"><b>Can’t reach the hub</b><span>Check this phone has internet (Wi-Fi or mobile data) and the hub app is open.</span></div>'; };
+      setInterval(() => { if (!heard) hello(); }, 5000);
+      setInterval(() => { if (!ended) relayPost({ t: 'phone-ping', id: S }, false); }, 10000);
+      window.addEventListener('pagehide', () => { seal({ t: 'phone-bye', id: S, from: ME }).then((body) => fetch(`${RELAY}/${relayTopic}`, { method: 'POST', headers: { Cache: 'no' }, body, keepalive: true })).catch(() => {}); });
+    }).catch(() => { app.innerHTML = '<div class="wait-screen">This browser is too old. Update iOS and try again.</div>'; });
+  }
+  // Stay awake while testing
+  // Keep the screen on for the whole test. The phone drops this whenever the page is hidden
+  // (the call, the side button), so ask again each time it comes back.
+  const awake = () => { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(() => {}); };
+  awake();
+  document.addEventListener('visibilitychange', awake);
+  ['touchend', 'click'].forEach((t) => document.addEventListener(t, awake, { once: true, passive: true }));
+})();
+</script>
+</body>
+</html>

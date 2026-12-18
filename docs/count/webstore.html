@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publishing Phone count privately · Pass the Specs</title>
+<style>body{margin:0;background:#111113;color:#f4f4f5;font:16px/26px Arial,sans-serif}main{max-width:760px;margin:0 auto;padding:48px 24px;display:flex;flex-direction:column;gap:14px}h1{font:800 44px/44px 'Arial Narrow',Arial,sans-serif;margin:0}h2{font-size:18px;margin:18px 0 0}p,li{color:#d4d4d8}ol{display:flex;flex-direction:column;gap:10px;padding-left:22px;margin:0}code,.box{background:#18181b;border:1px solid #2c2c33;border-radius:6px;padding:2px 6px}.box{display:block;padding:12px 14px;white-space:pre-wrap;color:#f4f4f5}a{color:#ff4d55}</style>
+</head>
+<body>
+<main>
+  <h1>PUBLISH PHONE COUNT PRIVATELY</h1>
+  <p>Once it’s on the Chrome Web Store as <b>Unlisted</b> (only people with the link can find it), it installs in one click, updates itself, and follows the Chrome profile onto every till. Done once, by whoever owns the Google account it goes under.</p>
+  <h2>1 · A developer account (one-off)</h2>
+  <ol>
+    <li>Go to <a href="https://chrome.google.com/webstore/devconsole">chrome.google.com/webstore/devconsole</a> and sign in with the Google account to own it.</li>
+    <li>Accept the agreement and pay the one-off US$5 registration fee.</li>
+  </ol>
+  <h2>2 · Upload it</h2>
+  <ol>
+    <li>Download <a href="PassTheSpecs-PhoneCount-webstore.zip">PassTheSpecs-PhoneCount-webstore.zip</a> (don’t unzip it).</li>
+    <li>In the developer console press <b>New item</b> and upload that zip.</li>
+    <li><b>Store listing</b>: paste the description below, pick category <b>Productivity</b>, add the icon (in the zip as icon128.png) and one screenshot (any screenshot of the popup or the sheet, 1280 × 800).</li>
+    <li><b>Privacy</b>: single purpose and permission reasons below; privacy policy link: <code>https://nonplayablecres.github.io/pass-the-specs/count/privacy.html</code>. Tick that it doesn’t sell or use data for anything else.</li>
+    <li><b>Distribution</b>: visibility <b>Unlisted</b>.</li>
+    <li>Press <b>Submit for review</b>. Google usually takes a few days.</li>
+  </ol>
+  <h2>3 · Install on every PC</h2>
+  <ol>
+    <li>When it’s approved, open its Web Store link in Chrome and press <b>Add to Chrome</b>. Every PC signed in to the same Chrome profile gets it automatically.</li>
+    <li>Remove the old “Load unpacked” copy from chrome://extensions, so there aren’t two.</li>
+  </ol>
+  <h2>Copy and paste</h2>
+  <p><b>Description</b></p>
+  <span class="box">End-of-day phone count for store staff. Press Generate count: it reads today’s stock for each category on the count sheet from CeX Portal (in the Portal tab you’re already signed in to), opens the sheet ready to print, and saves the count to the store’s Pass the Specs Hub. It only reads stock and never changes anything in Portal.</span>
+  <p><b>Single purpose</b></p>
+  <span class="box">Builds the printable end-of-day stock count sheet from the store’s stock in CeX Portal, and saves it to the store’s Pass the Specs Hub.</span>
+  <p><b>Permission reasons</b></p>
+  <span class="box">storage: keeps the store and the day’s counts for reprinting.
+Host uk.portal.webuy.com: reads the store’s stock totals from the signed-in Portal tab when a count is started.
+Host ntfy.sh: sends the finished count, locked, to the store’s Pass the Specs Hub, and reads its “saved” reply.
+Content script on uk.portal.webuy.com: runs the stock searches inside the signed-in Portal page.</span>
+</main>
+</body>
+</html>

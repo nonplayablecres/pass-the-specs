@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone count for Chrome · Pass the Specs</title>
+<style>
+  body { margin: 0; background: #111113; color: #f4f4f5; font: 16px/24px Arial, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 24px; }
+  .eyebrow { font-size: 12px; font-weight: 800; letter-spacing: 2px; color: #ff4d55; }
+  h1 { margin: 0; font: 800 56px/52px 'Arial Narrow', Arial, sans-serif; letter-spacing: 1px; }
+  p { margin: 0; color: #d4d4d8; }
+  .drag { align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 28px; border-radius: 8px; background: #e3121c; color: #fff; font-weight: 800; font-size: 20px; letter-spacing: 1px; text-decoration: none; cursor: grab; box-shadow: 0 6px 20px rgba(227, 18, 28, 0.3); }
+  ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; color: #d4d4d8; }
+  b { color: #fff; }
+  .note { padding: 14px 18px; border: 1px solid #2c2c33; border-radius: 8px; background: #18181b; font-size: 14px; line-height: 20px; color: #a1a1aa; }
+</style>
+</head>
+<body>
+<main>
+  <span class="eyebrow">PASS THE SPECS · HUB</span>
+  <h1>PHONE COUNT FOR CHROME</h1>
+  <p>Add it once to Chrome on each PC (the Hub PC and the tills). Then the count is one button: it reads today’s stock from Portal with your normal sign-in, opens the sheet ready to print, and saves the count to the Hub.</p>
+  <a class="drag" href="PassTheSpecs-PhoneCount-extension.zip" download style="cursor: pointer;">⬇ Download the extension</a>
+  <ol>
+    <li><b>Unzip it</b>: open the download, then <b>Extract all</b> (Windows) or double-click it (Chromebook: open it in Files, then copy the folder out). Keep the folder somewhere it won’t be deleted, e.g. Documents.</li>
+    <li>In Chrome, go to <b>chrome://extensions</b> and switch on <b>Developer mode</b> (top right).</li>
+    <li>Press <b>Load unpacked</b> and pick the <b>PassTheSpecs Phone count</b> folder.</li>
+    <li>Click the jigsaw icon by the address bar and <b>pin Phone count</b>, so its red button is always there.</li>
+    <li>That’s it: nothing to link. Every count goes to the Hub for the store it’s for, by itself.</li>
+  </ol>
+  <p><b>Using it:</b> on any till, click the red <b>Phone count</b> button › <b>GENERATE COUNT</b>. The sheet opens ready to print, and the count is saved on the Hub (it says “Saved on the Hub ✓”). If Portal needs you to sign in, its tab comes forward: scan your tag and it carries on.</p>
+  <p class="note">Rather install it in one click on every PC, with updates by itself? <a href="webstore.html" style="color:#ff4d55">Publish it privately on the Chrome Web Store</a> (one-off, about 15 minutes plus Google’s review).</p>
+  <p class="note">It only reads stock, the same searches as Portal’s Box Search, using the Portal sign-in already in this Chrome. It doesn’t change anything in Portal, and it never keeps or sends your login. Counts go to your store’s Hub, locked on the way.</p>
+</main>
+</body>
+</html>

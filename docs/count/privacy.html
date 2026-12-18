@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Pass the Specs Phone count</title>
+<style>body{margin:0;background:#111113;color:#f4f4f5;font:16px/26px Arial,sans-serif}main{max-width:720px;margin:0 auto;padding:48px 24px}h1{font:800 40px/40px 'Arial Narrow',Arial,sans-serif;margin:0 0 16px}h2{font-size:18px;margin:28px 0 8px}p,li{color:#d4d4d8}</style>
+</head>
+<body>
+<main>
+  <h1>PRIVACY · PHONE COUNT</h1>
+  <p>Pass the Specs Phone count is a Chrome extension for staff at a store, used for the end-of-day stock count.</p>
+  <h2>What it reads</h2>
+  <p>When someone presses Generate count, it reads the store’s stock numbers from the CeX Portal page that is open and signed in in that Chrome, using the same searches as Portal’s own Box Search. It only reads; it never changes anything in Portal.</p>
+  <h2>What it keeps</h2>
+  <ul>
+    <li>In Chrome on that PC: each day’s count (category totals) so it can be reprinted.</li>
+    <li>In the Chrome profile’s sync: the store name and Portal’s list of store names.</li>
+  </ul>
+  <h2>What it sends, and where</h2>
+  <p>The day’s count (category totals and the printable sheet) goes to the store’s own Pass the Specs Hub, locked (AES-256) before it leaves the PC, through the ntfy.sh relay, which only ever sees locked data and deletes it within 12 hours.</p>
+  <h2>What it never does</h2>
+  <ul>
+    <li>It never reads, keeps or sends anyone’s Portal login, passwords or cookies.</li>
+    <li>It doesn’t collect personal information, browsing history or analytics, and nothing is sold or shared.</li>
+    <li>It doesn’t run on any website except uk.portal.webuy.com, and only when a count is started.</li>
+  </ul>
+</main>
+</body>
+</html>
